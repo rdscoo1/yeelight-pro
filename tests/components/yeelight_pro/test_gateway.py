@@ -1315,10 +1315,12 @@ async def test_send_from_main_task_does_not_wait_for_its_own_reconnect():
     gtw.main_task = asyncio.current_task()
     gtw.writer = None
 
-    result = await asyncio.wait_for(
-        gtw._send_internal("gateway_get.node", wait_result=False, nodes=[]),
-        0.5,
-    )
+    # asyncio.timeout keeps the send in this task. On Python 3.11 wait_for
+    # wraps the coroutine in a new task, so it would no longer be main_task.
+    async with asyncio.timeout(0.5):
+        result = await gtw._send_internal(
+            "gateway_get.node", wait_result=False, nodes=[]
+        )
 
     assert result is None
 
