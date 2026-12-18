@@ -232,6 +232,7 @@ async def test_send_command_service_call_uses_registered_schema_and_gateway(hass
         },
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert gw.sent == [("test_method", {"x": 1}, True)]
     assert events[-1]["result"] == {"result": "ok"}
