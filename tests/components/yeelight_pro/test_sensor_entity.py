@@ -132,6 +132,32 @@ def test_xentity_uses_config_entry_unique_id_for_gateway_identity():
     assert entity._attr_device_info["identifiers"] == {(DOMAIN, "127.0.0.1-127.0.0.1")}
 
 
+@pytest.mark.parametrize(
+    ("pid", "dev_type", "firmware", "model", "sw_version"),
+    [
+        (1059, 2, 37, "1059", "37"),
+        (None, 2, "1.2.3", "2", "1.2.3"),
+        (None, 0, None, "", None),
+    ],
+)
+def test_xentity_device_info_registry_fields_are_strings(
+    pid, dev_type, firmware, model, sw_version
+):
+    """The gateway reports pid/type/fv as ints; the device registry needs strings."""
+    loop = asyncio.get_event_loop()
+    device = FakeDevice(FakeHass(loop))
+    device.pid = pid
+    device.type = dev_type
+    device.firmware_version = firmware
+
+    info = XSensorEntity(device, Converter("temperature", "sensor"))._attr_device_info
+
+    assert isinstance(info["model"], str)
+    assert info["model"] == model
+    assert info["sw_version"] == sw_version
+    assert "hw_version" not in info
+
+
 def test_xsensor_async_set_state_sets_native_and_attr():
     """XSensorEntity.async_set_state должен проставлять native_value и extra native_value."""
     entity = make_sensor_entity()
