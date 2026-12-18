@@ -3,8 +3,8 @@ import threading
 
 import pytest
 
-from custom_components.yeelight_pro.switch import XSwitchEntity
 from custom_components.yeelight_pro.core.converters.base import Converter
+from custom_components.yeelight_pro.switch import XSwitchEntity
 
 
 class FakeHass:

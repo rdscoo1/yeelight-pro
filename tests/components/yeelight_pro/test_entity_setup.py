@@ -2,18 +2,23 @@ import json
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.yeelight_pro.binary_sensor import XGatewayConnectionEntity
 from custom_components.yeelight_pro.binary_sensor import (
-    XGatewayConnectionEntity,
     setuper as binary_sensor_setuper,
 )
-from custom_components.yeelight_pro.button import XSceneEntity, setuper as button_setuper
+from custom_components.yeelight_pro.button import XSceneEntity
+from custom_components.yeelight_pro.button import setuper as button_setuper
 from custom_components.yeelight_pro.core.const import DOMAIN
 from custom_components.yeelight_pro.core.device import DeviceType, NodeType
 from custom_components.yeelight_pro.core.gateway import ProGateway
-from custom_components.yeelight_pro.light import XLightEntity, setuper as light_setuper
-from custom_components.yeelight_pro.sensor import XDiagnosticsSensor, setuper as sensor_setuper
-from custom_components.yeelight_pro.switch import XSwitchEntity, setuper as switch_setuper
-from custom_components.yeelight_pro.update import XGatewayUpdateEntity, setuper as update_setuper
+from custom_components.yeelight_pro.light import XLightEntity
+from custom_components.yeelight_pro.light import setuper as light_setuper
+from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
+from custom_components.yeelight_pro.sensor import setuper as sensor_setuper
+from custom_components.yeelight_pro.switch import XSwitchEntity
+from custom_components.yeelight_pro.switch import setuper as switch_setuper
+from custom_components.yeelight_pro.update import XGatewayUpdateEntity
+from custom_components.yeelight_pro.update import setuper as update_setuper
 
 
 def _gateway_with_platform_setups(hass):

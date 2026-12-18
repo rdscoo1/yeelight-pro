@@ -4,7 +4,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.yeelight_pro.core.const import CONF_GATEWAYS, DOMAIN
 from custom_components.yeelight_pro.core.device import DeviceType, LightDevice, NodeType
 from custom_components.yeelight_pro.core.gateway import ProGateway
-from custom_components.yeelight_pro.diagnostics import async_get_config_entry_diagnostics
+from custom_components.yeelight_pro.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 
 
 def _entry():

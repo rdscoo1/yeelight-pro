@@ -1,19 +1,19 @@
 """Support for firmware update."""
 import logging
 
-from homeassistant.core import callback
-from homeassistant.const import EntityCategory
+from homeassistant.components.update import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.update import (
+    UpdateDeviceClass,
     UpdateEntity,
     UpdateEntityFeature,
-    UpdateDeviceClass,
-    DOMAIN as ENTITY_DOMAIN,
 )
+from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 from .core.device import GatewayDevice
@@ -57,9 +57,8 @@ class XUpdateEntity(XEntity, UpdateEntity):
         if 'new_firmware_version' in data:
             self._new_version = data['new_firmware_version']
             self._attr_latest_version = data['new_firmware_version']
-        if 'firmware_update_available' in data and data['firmware_update_available']:
-            if self._new_version:
-                self._attr_latest_version = self._new_version
+        if data.get('firmware_update_available') and self._new_version:
+            self._attr_latest_version = self._new_version
 
     @property
     def available(self) -> bool:

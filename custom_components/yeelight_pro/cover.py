@@ -1,17 +1,19 @@
 """Support for cover."""
 import logging
-from homeassistant.core import callback
+
 from homeassistant.components.cover import (
-    CoverEntity,
-    DOMAIN as ENTITY_DOMAIN,
-    ATTR_POSITION,
     ATTR_CURRENT_POSITION,
+    ATTR_POSITION,
+    CoverEntity,
 )
+from homeassistant.components.cover import DOMAIN as ENTITY_DOMAIN
+from homeassistant.core import callback
 from homeassistant.helpers.restore_state import RestoreEntity
+
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 

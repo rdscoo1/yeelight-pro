@@ -1,7 +1,7 @@
 import asyncio
 
-from homeassistant.const import STATE_ON
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.const import STATE_ON
 
 from custom_components.yeelight_pro.binary_sensor import XBinarySensorEntity
 from custom_components.yeelight_pro.core.converters.base import Converter

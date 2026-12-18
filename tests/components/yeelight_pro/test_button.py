@@ -1,10 +1,11 @@
 import asyncio
+
 import pytest
 
 from custom_components.yeelight_pro.button import (
-    setuper,
     XButtonEntity,
     XSceneEntity,
+    setuper,
 )
 from custom_components.yeelight_pro.core.converters.base import Converter, SceneConv
 

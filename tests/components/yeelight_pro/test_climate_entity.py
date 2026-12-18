@@ -2,18 +2,17 @@ import asyncio
 import threading
 
 import pytest
-
 from homeassistant.components.climate import (
-    ClimateEntityFeature,
+    FAN_HIGH,
     FAN_LOW,
     FAN_MEDIUM,
-    FAN_HIGH,
+    ClimateEntityFeature,
 )
 from homeassistant.components.climate.const import HVACMode
 
-from custom_components.yeelight_pro.core.device import XDevice
-from custom_components.yeelight_pro.core.converters.base import Converter
 from custom_components.yeelight_pro.climate import XClimateEntity
+from custom_components.yeelight_pro.core.converters.base import Converter
+from custom_components.yeelight_pro.core.device import XDevice
 
 
 class FakeHass:

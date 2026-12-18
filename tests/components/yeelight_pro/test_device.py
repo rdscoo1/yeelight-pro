@@ -3,34 +3,33 @@ import sys
 import time
 
 import pytest
-
-from homeassistant.components.light import ColorMode
-from homeassistant.components.climate import FAN_LOW, FAN_MEDIUM, FAN_HIGH
+from homeassistant.components.climate import FAN_HIGH, FAN_LOW, FAN_MEDIUM
 from homeassistant.components.climate.const import HVACMode
+from homeassistant.components.light import ColorMode
 
-from custom_components.yeelight_pro.core.device import (
-    STATE_VERIFY_RETRIES,
-    XDevice,
-    LightDevice,
-    MotionDevice,
-    ContactDevice,
-    CoverDevice,
-    RelayDevice,
-    SwitchPanelDevice,
-    RelayDoubleDevice,
-    WifiPanelDevice,
-    ClimateDevice,
-    GatewayDevice,
-    NodeType,
-    DeviceType,
-)
 from custom_components.yeelight_pro.core.converters.base import (
     Converter,
-    PropConv,
-    PropBoolConv,
-    PropMapConv,
     EventConv,
+    PropBoolConv,
+    PropConv,
+    PropMapConv,
     SceneConv,
+)
+from custom_components.yeelight_pro.core.device import (
+    STATE_VERIFY_RETRIES,
+    ClimateDevice,
+    ContactDevice,
+    CoverDevice,
+    DeviceType,
+    GatewayDevice,
+    LightDevice,
+    MotionDevice,
+    NodeType,
+    RelayDevice,
+    RelayDoubleDevice,
+    SwitchPanelDevice,
+    WifiPanelDevice,
+    XDevice,
 )
 
 
@@ -296,7 +295,7 @@ async def test_get_node_calls_gateway_send():
 
     # send() был вызван с правильным методом и params
     assert len(gw.sent) == 1
-    method, params, wait_result, kwargs = gw.sent[0]
+    method, params, wait_result, _kwargs = gw.sent[0]
     assert method == "gateway_get.node"
     assert params == {"id": dev.id}
     assert wait_result is True
@@ -311,7 +310,7 @@ async def test_set_prop_builds_payload_and_calls_gateway():
     await dev.set_prop(foo="bar")
 
     assert len(gw.sent) == 1
-    method, params, wait_result, kwargs = gw.sent[0]
+    method, params, _wait_result, kwargs = gw.sent[0]
     assert method == "gateway_set.prop"
     assert params is None  # мы передаём nodes через kwargs
     assert "nodes" in kwargs
@@ -468,7 +467,7 @@ async def test_wifipaneldevice_set_prop_uses_device_set_prop():
     await dev.set_prop(foo="bar")
 
     assert len(gw.sent) == 1
-    method, params, wait_result, kwargs = gw.sent[0]
+    method, _params, _wait_result, kwargs = gw.sent[0]
     assert method == "device_set.prop"  # переопределён
     node = kwargs["nodes"][0]
     assert node["id"] == dev.id

@@ -1,37 +1,39 @@
 import asyncio
 import logging
 import time
+from collections.abc import Coroutine
 from enum import IntEnum
-from typing import Any, Coroutine, Dict, List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .converters.base import (
-    Converter,
-    PropConv,
-    PropBoolConv,
-    PropMapConv,
-    DurationConv,
     BrightnessConv,
-    ColorTempKelvin,
     ColorRgbConv,
+    ColorTempKelvin,
+    Converter,
+    DurationConv,
     EventConv,
     MotorConv,
+    PropBoolConv,
+    PropConv,
+    PropMapConv,
     SceneConv,
 )
 
 if TYPE_CHECKING:
-    from .. import XEntity
-    from .gateway import ProGateway
     from homeassistant.core import HomeAssistant
 
-from homeassistant.components.light import ColorMode
+    from .. import XEntity
+    from .gateway import ProGateway
+
 from homeassistant.components.climate import (
+    FAN_HIGH,
     FAN_LOW,
     FAN_MEDIUM,
-    FAN_HIGH,
 )
 from homeassistant.components.climate.const import (
     HVACMode,
 )
+from homeassistant.components.light import ColorMode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -113,7 +115,7 @@ _DEVICE_TYPE_MAP = None
 
 class XDevice:
     def __init__(self, node: dict):
-        self.hass: Optional["HomeAssistant"] = None
+        self.hass: HomeAssistant | None = None
         self.id = int(node['id'])
         self.nt = node.get('nt', 0)
         self.pid = node.get('pid')
@@ -122,14 +124,14 @@ class XDevice:
         self.cids = node.get('cids')
         self.ch_num = node.get('ch_num')
         self.prop = {}
-        self.entities: Dict[str, "XEntity"] = {}
-        self.gateways: List["ProGateway"] = []
-        self.converters: Dict[str, Converter] = {}
+        self.entities: dict[str, XEntity] = {}
+        self.gateways: list[ProGateway] = []
+        self.converters: dict[str, Converter] = {}
         self.setup_converters()
         
         # Passive state verification
-        self._expected_state: Optional[Dict] = None
-        self._verify_task: Optional[asyncio.Task] = None
+        self._expected_state: dict | None = None
+        self._verify_task: asyncio.Task | None = None
         # Monotonic time of the last gateway_post.prop for this device. Verification
         # compares against a cache that only these echoes refresh, so the cache is
         # meaningless as evidence until the device has spoken since the command.
@@ -207,7 +209,7 @@ class XDevice:
         return dvc
 
     @staticmethod
-    async def from_nodes(gateway: "ProGateway", nodes: List[dict]):
+    async def from_nodes(gateway: "ProGateway", nodes: list[dict]):
         res = []
         for node in nodes:
             dvc = await XDevice.from_node(gateway, node)   # ← await
@@ -219,7 +221,7 @@ class XDevice:
         # Mark that the device has reported since whatever command is in flight.
         self._prop_echo_at = time.monotonic()
         has_new = False
-        for k in data.keys():
+        for k in data:
             if k not in self.prop:
                 has_new = True
                 break
@@ -455,12 +457,12 @@ class XDevice:
 
     async def _verify_state_later(
         self,
-        expected: Dict,
+        expected: dict,
         retry_cmd: str,
         retry_node: dict,
         attempt: int = 0,
-        epoch: Optional[int] = None,
-        sent_at: Optional[float] = None,
+        epoch: int | None = None,
+        sent_at: float | None = None,
     ):
         """Passive state verification - waits for gateway_post.prop, retries on mismatch.
 
@@ -813,7 +815,7 @@ class RelayDevice(XDevice):
         if len(switches) == 1:
             self.add_converter(PropBoolConv('switch', 'switch', prop='1-p'))
         else:
-            for i, p in self.switches.items():
+            for i in self.switches:
                 self.add_converter(PropBoolConv(f'switch{i}', 'switch', prop=f'{i}-p'))
 
     @property
@@ -838,7 +840,7 @@ class SwitchPanelDevice(RelayDevice, SwitchSensorDevice):
         if len(switches) == 1:
             self.add_converter(PropBoolConv('switch', 'switch', prop='1-sp'))
         else:
-            for i, p in self.switches.items():
+            for i in self.switches:
                 self.add_converter(PropBoolConv(f'switch{i}', 'switch', prop=f'{i}-sp'))
         if '0-blp' in self.prop_params:
             self.add_converter(PropBoolConv('backlight', 'light', prop='0-blp'))

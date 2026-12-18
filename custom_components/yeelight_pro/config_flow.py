@@ -1,28 +1,27 @@
 import voluptuous as vol
-
 from homeassistant import config_entries
-from homeassistant.core import callback
 from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
 
 from . import get_gateway_from_config, init_integration_data
 from .core.const import (
-    DOMAIN,
-    DEFAULT_NAME,
+    CONF_KEEPALIVE,
     CONF_PID,
     CONF_PORT,
-    CONF_KEEPALIVE,
     CONF_TRANSITION_TIME,
-    PID_GATEWAY,
-    GATEWAY_TYPES,
-    DEFAULT_PORT,
-    MIN_PORT,
-    MAX_PORT,
     DEFAULT_KEEPALIVE,
-    MIN_KEEPALIVE,
-    MAX_KEEPALIVE,
+    DEFAULT_NAME,
+    DEFAULT_PORT,
     DEFAULT_TRANSITION_TIME,
-    MIN_TRANSITION_TIME,
+    DOMAIN,
+    GATEWAY_TYPES,
+    MAX_KEEPALIVE,
+    MAX_PORT,
     MAX_TRANSITION_TIME,
+    MIN_KEEPALIVE,
+    MIN_PORT,
+    MIN_TRANSITION_TIME,
+    PID_GATEWAY,
 )
 
 

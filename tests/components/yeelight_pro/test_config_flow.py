@@ -1,5 +1,4 @@
 import pytest
-
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.const import CONF_HOST
 from pytest_homeassistant_custom_component.common import MockConfigEntry
