@@ -2,11 +2,10 @@ import asyncio
 import threading
 
 import pytest
+from homeassistant.components.cover import ATTR_CURRENT_POSITION, ATTR_POSITION
 
-from homeassistant.components.cover import ATTR_POSITION, ATTR_CURRENT_POSITION
-
-from custom_components.yeelight_pro.cover import XCoverEntity
 from custom_components.yeelight_pro.core.converters.base import Converter
+from custom_components.yeelight_pro.cover import XCoverEntity
 
 
 class FakeHass:

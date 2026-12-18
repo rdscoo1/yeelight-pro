@@ -1,16 +1,14 @@
 """Support for switch."""
 import logging
 
+from homeassistant.components.switch import DOMAIN as ENTITY_DOMAIN
+from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import callback
-from homeassistant.components.switch import (
-    SwitchEntity,
-    DOMAIN as ENTITY_DOMAIN,
-)
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 

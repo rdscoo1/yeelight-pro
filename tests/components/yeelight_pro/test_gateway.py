@@ -3,15 +3,19 @@ import json
 
 import pytest
 
-from custom_components.yeelight_pro.core.gateway import (
-    ProGateway,
-    MSG_SPLIT,
-    MIN_RECONNECT_DELAY,
-    MAX_JSON_ERRORS,
-    KEEPALIVE_FAILURE_THRESHOLD,
-)
 from custom_components.yeelight_pro.core.const import PID_WIFI_PANEL
-from custom_components.yeelight_pro.core.device import GatewayDevice, WifiPanelDevice, XDevice
+from custom_components.yeelight_pro.core.device import (
+    GatewayDevice,
+    WifiPanelDevice,
+    XDevice,
+)
+from custom_components.yeelight_pro.core.gateway import (
+    KEEPALIVE_FAILURE_THRESHOLD,
+    MAX_JSON_ERRORS,
+    MIN_RECONNECT_DELAY,
+    MSG_SPLIT,
+    ProGateway,
+)
 
 
 class Hass:
@@ -446,7 +450,7 @@ async def test_send_retries_on_failure(monkeypatch):
 
     async def fake_send_internal(*_args, **_kwargs):
         attempt_count[0] += 1
-        return None  # Always fail
+        # Always fail
 
     async def fake_sleep(_delay):
         pass  # Skip actual sleep in tests
@@ -800,7 +804,6 @@ async def test_keepalive_requires_consecutive_failures(monkeypatch):
 
     async def fake_send_internal(*_args, **_kwargs):
         attempts["count"] += 1
-        return None
 
     monkeypatch.setattr(
         "custom_components.yeelight_pro.core.gateway.asyncio.sleep",

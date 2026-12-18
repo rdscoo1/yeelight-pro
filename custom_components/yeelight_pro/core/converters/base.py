@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional, Union, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ..device import XDevice
@@ -11,14 +11,14 @@ _LOGGER = logging.getLogger(__name__)
 @dataclass
 class Converter:
     attr: str  # hass attribute
-    domain: Optional[str] = None  # hass domain
-    unit_of_measurement: Optional[str] = None  # unit, e.g., 'lx'
-    device_class: Optional[str] = None  # device class, e.g., 'illuminance'
+    domain: str | None = None  # hass domain
+    unit_of_measurement: str | None = None  # unit, e.g., 'lx'
+    device_class: str | None = None  # device class, e.g., 'illuminance'
 
-    prop: Optional[str] = None
-    parent: Optional[str] = None
+    prop: str | None = None
+    parent: str | None = None
 
-    enabled: Optional[bool] = True  # support: True, False, None (lazy setup)
+    enabled: bool | None = True  # support: True, False, None (lazy setup)
     poll: bool = False  # hass should_poll
 
     # don't init with dataclass because no type:
@@ -36,10 +36,10 @@ class Converter:
 
 
 class BoolConv(Converter):
-    def decode(self, device: "XDevice", payload: dict, value: Union[bool, int]):
+    def decode(self, device: "XDevice", payload: dict, value: bool | int):
         payload[self.attr] = bool(value)
 
-    def encode(self, device: "XDevice", payload: dict, value: Union[bool, int]):
+    def encode(self, device: "XDevice", payload: dict, value: bool | int):
         super().encode(device, payload, bool(value))
 
 
@@ -47,7 +47,7 @@ class BoolConv(Converter):
 class MapConv(Converter):
     map: dict = None
 
-    def decode(self, device: "XDevice", payload: dict, value: Union[str, int]):
+    def decode(self, device: "XDevice", payload: dict, value: str | int):
         payload[self.attr] = self.map.get(value)
 
     def encode(self, device: "XDevice", payload: dict, value: Any):
@@ -68,11 +68,11 @@ class DurationConv(Converter):
     step: float = 1
     readable: bool = True
 
-    def decode(self, device: "XDevice", payload: dict, value: Union[int, float, str, None]):
+    def decode(self, device: "XDevice", payload: dict, value: float | str | None):
         if self.readable and value is not None:
             payload[self.attr] = int(float(value) / 1000)
 
-    def encode(self, device: "XDevice", payload: dict, value: Union[int, float, str, None]):
+    def encode(self, device: "XDevice", payload: dict, value: float | str | None):
         if value is not None:
             super().encode(device, payload, int(float(value) * 1000))
 

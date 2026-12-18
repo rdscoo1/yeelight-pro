@@ -1,15 +1,13 @@
 """Support for button."""
 import logging
 
-from homeassistant.components.button import (
-    ButtonEntity,
-    DOMAIN as ENTITY_DOMAIN,
-)
+from homeassistant.components.button import DOMAIN as ENTITY_DOMAIN
+from homeassistant.components.button import ButtonEntity
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 from .core.converters.base import SceneConv

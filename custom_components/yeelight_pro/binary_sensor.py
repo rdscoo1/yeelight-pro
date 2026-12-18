@@ -1,19 +1,19 @@
 """Support for binary sensor."""
 import logging
 
-from homeassistant.core import callback
-from homeassistant.const import STATE_ON, EntityCategory
+from homeassistant.components.binary_sensor import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.binary_sensor import (
-    BinarySensorEntity,
     BinarySensorDeviceClass,
-    DOMAIN as ENTITY_DOMAIN,
+    BinarySensorEntity,
 )
+from homeassistant.const import STATE_ON, EntityCategory
+from homeassistant.core import callback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 from .core.device import GatewayDevice

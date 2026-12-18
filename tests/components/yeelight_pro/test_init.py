@@ -1,22 +1,21 @@
 import pytest
-
-import custom_components.yeelight_pro as yp
-from custom_components.yeelight_pro import (
-    async_setup,
-    async_setup_entry,
-    async_unload_entry,
-    async_add_setuper,
-    ComponentServices,
-)
-from custom_components.yeelight_pro.core.const import (
-    DOMAIN,
-    CONF_GATEWAYS,
-    SUPPORTED_DOMAINS,
-)
-from custom_components.yeelight_pro.core.gateway import ProGateway
 from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+import custom_components.yeelight_pro as yp
+from custom_components.yeelight_pro import (
+    ComponentServices,
+    async_add_setuper,
+    async_setup,
+    async_setup_entry,
+    async_unload_entry,
+)
+from custom_components.yeelight_pro.core.const import (
+    CONF_GATEWAYS,
+    DOMAIN,
+    SUPPORTED_DOMAINS,
+)
+from custom_components.yeelight_pro.core.gateway import ProGateway
 
 # ---------- Вспомогательные заглушки ----------
 

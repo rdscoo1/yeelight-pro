@@ -1,17 +1,17 @@
 
 from custom_components.yeelight_pro.core.converters.base import (
-    Converter,
     BoolConv,
-    MapConv,
-    DurationConv,
-    PropConv,
-    PropBoolConv,
-    PropMapConv,
     BrightnessConv,
-    ColorTempKelvin,
     ColorRgbConv,
+    ColorTempKelvin,
+    Converter,
+    DurationConv,
     EventConv,
+    MapConv,
     MotorConv,
+    PropBoolConv,
+    PropConv,
+    PropMapConv,
     SceneConv,
 )
 

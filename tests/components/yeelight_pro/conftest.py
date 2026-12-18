@@ -1,4 +1,5 @@
 import pytest
+
 from custom_components.yeelight_pro.core.device import XDevice
 from custom_components.yeelight_pro.core.gateway import ProGateway
 

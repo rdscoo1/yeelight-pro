@@ -7,23 +7,17 @@ import asyncio
 import json
 
 import pytest
-
 from homeassistant.components.light import ColorMode
 
-from custom_components.yeelight_pro.core.gateway import ProGateway, MSG_SPLIT
 from custom_components.yeelight_pro.core.device import (
-    XDevice,
-    LightDevice,
-    GatewayDevice,
-    MotionDevice,
     DeviceType,
+    GatewayDevice,
+    LightDevice,
+    MotionDevice,
     NodeType,
 )
-from custom_components.yeelight_pro.core.converters.base import Converter
+from custom_components.yeelight_pro.core.gateway import ProGateway
 from custom_components.yeelight_pro.light import XLightEntity
-from custom_components.yeelight_pro.switch import XSwitchEntity
-from custom_components.yeelight_pro.binary_sensor import XBinarySensorEntity
-from custom_components.yeelight_pro.sensor import XActionEntity
 
 
 class FakeBus:

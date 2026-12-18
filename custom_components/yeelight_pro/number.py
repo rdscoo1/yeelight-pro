@@ -1,19 +1,19 @@
 """Support for number."""
-import logging
 import asyncio
+import logging
 
-from homeassistant.core import callback
+from homeassistant.components.number import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.number import (
     NumberEntity,
     NumberMode,
-    DOMAIN as ENTITY_DOMAIN,
 )
 from homeassistant.const import UnitOfTime
+from homeassistant.core import callback
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 

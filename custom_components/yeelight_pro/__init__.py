@@ -1,38 +1,38 @@
 """The component."""
+import asyncio
 import json
 import logging
-import asyncio
-import voluptuous as vol
 
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+import homeassistant.helpers.config_validation as cv
+import homeassistant.helpers.device_registry as dr
+import voluptuous as vol
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_HOST,
     EVENT_HOMEASSISTANT_STOP,
     SERVICE_RELOAD,
 )
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.entity import Entity, DeviceInfo
+from homeassistant.helpers import discovery
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import DeviceInfo, Entity
 from homeassistant.helpers.reload import (
     async_integration_yaml_config,
     async_reload_integration_platforms,
 )
-from homeassistant.components import persistent_notification
-from homeassistant.helpers import discovery
-import homeassistant.helpers.device_registry as dr
-import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .core.const import (
-    DOMAIN,
-    DEFAULT_NAME,
     CONF_GATEWAYS,
+    DEFAULT_NAME,
+    DOMAIN,
     SUPPORTED_DOMAINS,
 )
-from .core.gateway import ProGateway
-from .core.device import XDevice, GatewayDevice, WifiPanelDevice
 from .core.converters.base import Converter
+from .core.device import GatewayDevice, WifiPanelDevice, XDevice
+from .core.gateway import ProGateway
 
 _LOGGER = logging.getLogger(__name__)
 

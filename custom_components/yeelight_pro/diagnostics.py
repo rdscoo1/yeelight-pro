@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 
-from .core.const import DOMAIN, CONF_GATEWAYS
+from .core.const import CONF_GATEWAYS, DOMAIN
 from .core.gateway import ProGateway
 
 TO_REDACT = {

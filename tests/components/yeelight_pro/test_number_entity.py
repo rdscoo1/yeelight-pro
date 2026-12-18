@@ -1,8 +1,9 @@
 import asyncio
+
 import pytest
 
-from custom_components.yeelight_pro.number import DelayoffEntity
 from custom_components.yeelight_pro.core.converters.base import DurationConv
+from custom_components.yeelight_pro.number import DelayoffEntity
 
 
 class FakeHass:

@@ -1,24 +1,21 @@
 """Support for sensor."""
-import logging
 import asyncio
+import logging
 
+from homeassistant.components.sensor import DOMAIN as ENTITY_DOMAIN
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
-from homeassistant.components.sensor import (
-    SensorEntity,
-    DOMAIN as ENTITY_DOMAIN,
-)
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from homeassistant.const import EntityCategory
-
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
-from .core.device import GatewayDevice
 from .core.const import DEFAULT_TRANSITION_TIME
+from .core.device import GatewayDevice
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -128,7 +125,7 @@ class XDiagnosticsSensor(XEntity, SensorEntity):
                 self.async_write_ha_state()
             except asyncio.CancelledError:
                 break
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 _LOGGER.debug('Diagnostics update error: %s', exc)
     
     def _update_diagnostics(self):

@@ -2,16 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
 import logging
 import random
-import json
 import time
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Coroutine, Dict, Set, Union, Optional, Any
+from typing import TYPE_CHECKING, Any
 
-from .const import PID_WIFI_PANEL, DOMAIN, DEFAULT_PORT, DEFAULT_TRANSITION_TIME
-from .device import XDevice, GatewayDevice, WifiPanelDevice
+from .const import DEFAULT_PORT, DEFAULT_TRANSITION_TIME, DOMAIN, PID_WIFI_PANEL
 from .converters.base import Converter
+from .device import GatewayDevice, WifiPanelDevice, XDevice
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -52,7 +53,7 @@ class GatewayStatistics:
     state_mismatches: int = 0
     state_corrections: int = 0
     last_message_time: float = 0
-    last_error: Optional[str] = None
+    last_error: str | None = None
     last_error_time: float = 0
     
     @property
@@ -66,7 +67,7 @@ class GatewayStatistics:
         total = self.commands_success + self.commands_failed
         return (self.commands_success / total * 100) if total > 0 else 100.0
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for diagnostics."""
         return {
             'uptime_seconds': round(self.uptime, 1),
@@ -92,27 +93,27 @@ class ProGateway:
     
     host: str
     port: int = DEFAULT_PORT
-    device: Optional[XDevice] = None
+    device: XDevice | None = None
 
-    reader: Optional[asyncio.StreamReader] = None
-    writer: Optional[asyncio.StreamWriter] = None
-    main_task: Optional[asyncio.Task] = None
-    _keepalive_task: Optional[asyncio.Task] = None
+    reader: asyncio.StreamReader | None = None
+    writer: asyncio.StreamWriter | None = None
+    main_task: asyncio.Task | None = None
+    _keepalive_task: asyncio.Task | None = None
     _stopping: bool  # initialised in __init__; class-level annotation only
 
     def __init__(self, host: str, **options: Any) -> None:
         self.host = host
         self.port = int(options.get('port', DEFAULT_PORT))
         self.pid: int = options.get('pid', 1)
-        self.hass: Optional[HomeAssistant] = options.get('hass')
+        self.hass: HomeAssistant | None = options.get('hass')
         self.config_entry = options.get('config_entry')
         self.timeout: float = options.get('timeout', 5)
         self.keepalive: float = options.get('keepalive', KEEPALIVE_INTERVAL)
-        self.entry_id: Optional[str] = options.get('entry_id')
-        self.devices: Dict[Union[str, int], XDevice] = {}
-        self.setups: Dict[str, Callable] = {}
+        self.entry_id: str | None = options.get('entry_id')
+        self.devices: dict[str | int, XDevice] = {}
+        self.setups: dict[str, Callable] = {}
         self.log = options.get('logger', _LOGGER)
-        self._msgs: Dict[Union[int, str], asyncio.Future] = {}
+        self._msgs: dict[int | str, asyncio.Future] = {}
         # Monotonic correlation ids; random start avoids colliding with a
         # gateway that still remembers ids from a previous session.
         self._cid_counter = itertools.count(random.randint(1_000_000_000, 1_500_000_000))
@@ -125,7 +126,7 @@ class ProGateway:
         # it overlapped that window and must not count again.
         self._last_silent_at: float = 0.0
         self._last_rx_mono: float = 0.0
-        self._last_topology_devices: Set[Union[str, int]] = set()
+        self._last_topology_devices: set[str | int] = set()
         self._was_connected: bool = False
         # True once a reconnect attempt has failed. A bare link drop does not set
         # it: commands sent in a brief reconnect window wait for the link instead
@@ -133,13 +134,13 @@ class ProGateway:
         self.link_down: bool = False
         self._connect_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
-        self._background_tasks: Set[asyncio.Task] = set()
+        self._background_tasks: set[asyncio.Task] = set()
         # Set while a connection is up. Senders wait on it; only run_forever connects.
         self._connected = asyncio.Event()
         # Set by a sender to cut run_forever's reconnect backoff short.
         self._wakeup = asyncio.Event()
         # node id -> token of the newest command that set state on it (see _send_with_retry).
-        self._latest_set: Dict[Union[str, int], object] = {}
+        self._latest_set: dict[str | int, object] = {}
 
         # Statistics for diagnostics
         self.stats = GatewayStatistics()
@@ -233,7 +234,7 @@ class ProGateway:
             return True
         try:
             await asyncio.wait_for(self._connected.wait(), self.timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self.log.warning('[%s] Gateway ready timeout', self.host)
             return False
         return True
@@ -349,7 +350,7 @@ class ProGateway:
         """Wait `delay` seconds before reconnecting, or less if a sender needs the link now."""
         try:
             await asyncio.wait_for(self._wakeup.wait(), delay)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         self._wakeup.clear()
 
@@ -357,7 +358,7 @@ class ProGateway:
         """Establish connection to gateway."""
         try:
             res = await asyncio.wait_for(self._connect(), self.timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self.log.error('[%s] Connection timeout', self.host)
             res = False
         except (ConnectionError, OSError) as exc:
@@ -396,15 +397,15 @@ class ProGateway:
             self._track_background_task(self._create_task(self._reconcile_state()))
         return True
 
-    async def check_available(self) -> Optional[Exception]:
+    async def check_available(self) -> Exception | None:
         """Check if gateway is reachable."""
-        writer: Optional[asyncio.StreamWriter] = None
+        writer: asyncio.StreamWriter | None = None
         try:
             _, writer = await asyncio.wait_for(
                 asyncio.open_connection(self.host, self.port),
                 self.timeout,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.log.error('[%s] Availability check failed: %s', self.host, exc)
             return exc
         finally:
@@ -412,7 +413,7 @@ class ProGateway:
                 writer.close()
                 try:
                     await writer.wait_closed()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
         return None
     
@@ -452,7 +453,7 @@ class ProGateway:
                                   self.host, self.stats.keepalive_success, self.stats.keepalive_count)
             except asyncio.CancelledError:
                 break
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 self.log.debug('[%s] Keepalive error: %s', self.host, exc)
                 await self._close_connection()
                 break
@@ -467,10 +468,10 @@ class ProGateway:
         try:
             await self.topology(wait_result=True)
             self.log.info('[%s] State reconciliation complete, %d devices', self.host, len(self.devices))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.log.warning('[%s] State reconciliation failed: %s', self.host, exc)
     
-    async def _send_with_retry(self, method: str, retries: int = DEFAULT_RETRIES, **kwargs: Any) -> Optional[Dict]:
+    async def _send_with_retry(self, method: str, retries: int = DEFAULT_RETRIES, **kwargs: Any) -> dict | None:
         """Send command with retry logic."""
         last_error = None
         # Fire-and-forget: a None return from _send_internal is normal - don't
@@ -529,7 +530,7 @@ class ProGateway:
                     self.log.debug('[%s] Command %s failed with %s, retry %d/%d in %.1fs', 
                                   self.host, method, type(exc).__name__, attempt + 1, retries, delay)
                     await asyncio.sleep(delay)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 last_error = exc
                 self.log.error('[%s] Command %s unexpected error: %s', self.host, method, exc)
                 break
@@ -598,7 +599,7 @@ class ProGateway:
             try:
                 writer.close()
                 await writer.wait_closed()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             self._update_connection_state(False)
 
@@ -648,7 +649,7 @@ class ProGateway:
         # Track devices in topology for stale device detection
         if is_topology:
             self.log.debug('[%s] Topology update: %d nodes', self.host, len(nodes))
-            current_topology_devices: Set[Union[str, int]] = set()
+            current_topology_devices: set[str | int] = set()
             for node in nodes:
                 nid = node.get("id")
                 if nid is not None:
@@ -691,7 +692,7 @@ class ProGateway:
         if is_topology:
             await self._finalize_groups()
 
-    async def send(self, method: str, wait_result: bool = True, **kwargs: Any) -> Optional[Dict]:
+    async def send(self, method: str, wait_result: bool = True, **kwargs: Any) -> dict | None:
         """Send a command to the gateway with retry."""
         # For topology and internal queries, send directly without retry
         if method in (
@@ -704,13 +705,13 @@ class ProGateway:
 
         return await self._send_with_retry(method, self._default_retries, wait_result=wait_result, **kwargs)
 
-    async def _send_internal(self, method: str, wait_result: bool = True, **kwargs: Any) -> Optional[Dict]:
+    async def _send_internal(self, method: str, wait_result: bool = True, **kwargs: Any) -> dict | None:
         """Internal send implementation without queue or retry."""
-        fut: Optional[asyncio.Future] = None
+        fut: asyncio.Future | None = None
         own_waiter = False
         should_send = True
         _close_after = False  # set inside lock, acted on after lock is released
-        cid: Union[str, int]
+        cid: str | int
 
         # Guard reserved wire-protocol keys. Caller bugs that pass `id` or
         # `method` via kwargs would otherwise silently overwrite cid/method
@@ -765,7 +766,7 @@ class ProGateway:
                     self.writer.write(json.dumps(dat).encode() + MSG_SPLIT)
                     await self.writer.drain()
                     self.stats.messages_sent += 1
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     self.log.error('[%s] Send error for %s: %s', self.host, method, exc)
                     if own_waiter:
                         self._msgs.pop(cid, None)
@@ -792,7 +793,7 @@ class ProGateway:
 
         try:
             result = await asyncio.wait_for(fut, self.timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self.log.debug('[%s] Timeout waiting for %s', self.host, method)
             if own_waiter and not fut.done():
                 fut.cancel()
@@ -835,25 +836,25 @@ class ProGateway:
         self._wakeup.set()
         try:
             await asyncio.wait_for(self._connected.wait(), self.timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
         return self.writer is not None
 
-    async def topology(self, wait_result: bool = False) -> Optional[Dict]:
+    async def topology(self, wait_result: bool = False) -> dict | None:
         """Request topology from gateway."""
         cmd = 'device_get.topology' if self.pid == PID_WIFI_PANEL else 'gateway_get.topology'
         return await self._send_internal(cmd, wait_result=wait_result)
 
-    async def get_node(self, nid: int = 0, wait_result: bool = True) -> Optional[Dict]:
+    async def get_node(self, nid: int = 0, wait_result: bool = True) -> dict | None:
         """Get node information."""
         cmd = 'device_get.node' if self.pid == PID_WIFI_PANEL else 'gateway_get.node'
         return await self.send(cmd, params={'id': nid}, wait_result=wait_result)
 
-    async def get_room(self, rid: int = 0, wait_result: bool = True) -> Optional[Dict]:
+    async def get_room(self, rid: int = 0, wait_result: bool = True) -> dict | None:
         """Get room information."""
         return await self.send('gateway_get.room', params={'id': rid}, wait_result=wait_result)
 
-    async def get_scene(self, rid: int = 0, wait_result: bool = True) -> Optional[list]:
+    async def get_scene(self, rid: int = 0, wait_result: bool = True) -> list | None:
         """Get scenes list."""
         res = await self.send('gateway_get.scene', params={'id': rid}, wait_result=wait_result)
         if res:
@@ -896,7 +897,7 @@ class ProGateway:
         return set(self._last_topology_devices)
 
     @property
-    def diagnostics(self) -> Dict[str, Any]:
+    def diagnostics(self) -> dict[str, Any]:
         """Return diagnostics data."""
         return {
             'host': self.host,
@@ -943,7 +944,7 @@ class ProGateway:
                 # repeated reconnects stay visible without piling up.
                 notification_id=f"{DOMAIN}-reconnect-{self.host}",
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.log.debug('[%s] Failed to send reconnect notification: %s', self.host, exc)
 
     def _create_task(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task:
@@ -984,7 +985,7 @@ class ProGateway:
                 fut.cancel()
             self._msgs.pop(cid, None)
 
-    def _resolve_waiter(self, cid: Union[str, int], data: Dict[str, Any]) -> bool:
+    def _resolve_waiter(self, cid: str | int, data: dict[str, Any]) -> bool:
         """Resolve pending waiter if it exists and is still active.
 
         Always pops the entry from _msgs so callers do not need to clean up,

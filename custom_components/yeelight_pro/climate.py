@@ -1,23 +1,23 @@
 """Support for climate."""
 import logging
 
-from homeassistant.core import callback
+from homeassistant.components.climate import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.climate import (
-    ClimateEntity,
-    ClimateEntityFeature,
-    DOMAIN as ENTITY_DOMAIN,
+    FAN_HIGH,
     FAN_LOW,
     FAN_MEDIUM,
-    FAN_HIGH,
+    ClimateEntity,
+    ClimateEntityFeature,
 )
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.const import UnitOfTemperature
+from homeassistant.core import callback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     platform_setup_factory,
 )
 

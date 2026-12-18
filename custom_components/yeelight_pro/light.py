@@ -1,25 +1,25 @@
 """Support for light."""
 import logging
-import voluptuous as vol
 
-from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.entity_platform import async_get_current_platform
-from homeassistant.core import callback
+import voluptuous as vol
 from homeassistant.components.light import (
-    LightEntity,
-    DOMAIN as ENTITY_DOMAIN,
-    ColorMode,
-    LightEntityFeature,
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ATTR_TRANSITION,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
 )
+from homeassistant.components.light import DOMAIN as ENTITY_DOMAIN
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.entity_platform import async_get_current_platform
 
 from . import (
+    Converter,
     XDevice,
     XEntity,
-    Converter,
     async_add_setuper,
 )
 from .core.const import DEFAULT_TRANSITION_TIME

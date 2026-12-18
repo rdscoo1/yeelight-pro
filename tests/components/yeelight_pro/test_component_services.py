@@ -1,9 +1,9 @@
 import pytest
-from homeassistant.const import CONF_HOST
 import voluptuous as vol
+from homeassistant.const import CONF_HOST
 
 import custom_components.yeelight_pro as yp
-from custom_components.yeelight_pro.core.const import DOMAIN, CONF_GATEWAYS
+from custom_components.yeelight_pro.core.const import CONF_GATEWAYS, DOMAIN
 from custom_components.yeelight_pro.core.gateway import ProGateway
 
 
@@ -72,7 +72,7 @@ async def test_async_send_command_no_throw(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {
+        data = {  # noqa: RUF012
             CONF_HOST: "1.2.3.4",
             "method": "test_method",
             "params": {"x": 1},
@@ -107,7 +107,7 @@ async def test_async_send_command_missing_gateway_returns_none(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {
+        data = {  # noqa: RUF012
             CONF_HOST: "9.9.9.9",
             "method": "test_method",
             "params": {"x": 1},
@@ -127,7 +127,7 @@ async def test_async_send_command_exception_fires_result_event(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {
+        data = {  # noqa: RUF012
             CONF_HOST: "1.2.3.4",
             "method": "test_method",
             "params": {"x": 1},
@@ -180,7 +180,7 @@ async def test_async_mock_incoming_message_calls_on_message(monkeypatch):
     )
 
     class Call:
-        data = {
+        data = {  # noqa: RUF012
             CONF_HOST: "1.2.3.4",
             "message": valid_json,
         }
@@ -206,7 +206,7 @@ async def test_async_mock_incoming_message_rejects_non_object_json(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {CONF_HOST: "1.2.3.4", "message": "[]"}
+        data = {CONF_HOST: "1.2.3.4", "message": "[]"}  # noqa: RUF012
 
     assert await services.async_mock_incoming_message(Call()) is False
     assert "Expected a JSON object" in notifications[0][0][1]
@@ -324,7 +324,7 @@ async def test_remove_stale_devices_removes_missing_for_supported_identifier_pre
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {"dry_run": False}
+        data = {"dry_run": False}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 
@@ -357,7 +357,7 @@ async def test_remove_stale_devices_dry_run_does_not_remove(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {"dry_run": True}
+        data = {"dry_run": True}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 
@@ -399,7 +399,7 @@ async def test_remove_stale_devices_filters_by_host(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {CONF_HOST: "1.2.3.4", "dry_run": False}
+        data = {CONF_HOST: "1.2.3.4", "dry_run": False}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 
@@ -431,7 +431,7 @@ async def test_remove_stale_devices_skips_gateway_device(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {"dry_run": False}
+        data = {"dry_run": False}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 
@@ -461,7 +461,7 @@ async def test_remove_stale_devices_skips_gateway_device_with_stable_unique_id(m
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {"dry_run": False}
+        data = {"dry_run": False}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 
@@ -493,7 +493,7 @@ async def test_remove_stale_devices_no_stale(monkeypatch):
     services = yp.ComponentServices(hass)
 
     class Call:
-        data = {"dry_run": False}
+        data = {"dry_run": False}  # noqa: RUF012
 
     result = await services.async_remove_stale_devices(Call())
 

@@ -2,8 +2,12 @@ import asyncio
 
 import pytest
 
-from custom_components.yeelight_pro.sensor import XSensorEntity, XActionEntity, XDiagnosticsSensor
 from custom_components.yeelight_pro.core.converters.base import Converter
+from custom_components.yeelight_pro.sensor import (
+    XActionEntity,
+    XDiagnosticsSensor,
+    XSensorEntity,
+)
 
 
 class FakeHass:
@@ -220,9 +224,9 @@ async def test_xdiagnostics_sensor_does_not_register_task_with_hass():
     которые HA ожидает при загрузке. _periodic_update — бесконечный цикл,
     поэтому он блокировал запуск HA на ~307 секунд.
     """
-    from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
-    from custom_components.yeelight_pro.core.device import GatewayDevice
     from custom_components.yeelight_pro.core.converters.base import Converter
+    from custom_components.yeelight_pro.core.device import GatewayDevice
+    from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
 
     tasks_registered_with_hass = []
 
@@ -270,16 +274,16 @@ async def test_xdiagnostics_sensor_does_not_register_task_with_hass():
 
 def _make_diagnostics_entity():
     """Helper to create an XDiagnosticsSensor with fake gateway diagnostics."""
-    from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
-    from custom_components.yeelight_pro.core.device import GatewayDevice
     from custom_components.yeelight_pro.core.converters.base import Converter
+    from custom_components.yeelight_pro.core.device import GatewayDevice
+    from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
 
     class FakeGatewayForDiag:
         host = "10.0.0.1"
         entry_id = "entry-diag"
         device = type("D", (), {"id": "gw-0"})()
         is_connected = True
-        diagnostics = {
+        diagnostics = {  # noqa: RUF012
             'connected': True,
             'success_rate': 100,
             'device_count': 3,
@@ -397,10 +401,7 @@ async def test_async_will_remove_cancels_update_task():
     entity = _make_diagnostics_entity()
 
     async def _forever():
-        try:
-            await asyncio.sleep(999)
-        except asyncio.CancelledError:
-            raise
+        await asyncio.sleep(999)
 
     entity._update_task = asyncio.get_event_loop().create_task(_forever())
     await asyncio.sleep(0)  # let task start
