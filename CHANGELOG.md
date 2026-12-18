@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-18
+
+### Fixed
+- Passed `model` and `sw_version` to the device registry as strings. The gateway reports `pid`, `type` and firmware version as integers, and Home Assistant 2026.12 rejects the device with "Device registry field model must be a string, got int"
+
+### Chore
+- Applied `ruff check` fixes across the integration and tests, and added `AGENTS.md` describing the offline development environment
+
 ## [1.5.0] - 2026-10-29
 
 ### Fixed
