@@ -425,6 +425,17 @@ def _device_identifier(device, gateway_key: str) -> tuple[str, str]:
     return (DOMAIN, f"{gateway_key}-{_device_registry_key(device, gateway_key)}")
 
 
+def _optional_str(value) -> str | None:
+    """Return value as a string for device registry fields, keeping None.
+
+    The gateway reports pid, type and firmware version as integers, but the
+    device registry only accepts strings for model/sw_version/hw_version.
+    """
+    if value is None:
+        return None
+    return str(value)
+
+
 class XEntity(Entity):
     added = False
     _attr_should_poll = False
@@ -478,9 +489,9 @@ class XEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={_device_identifier(device, gw_id)},
             name=device.name,
-            model=device.pid or device.type or '',
+            model=str(device.pid or device.type or ''),
             via_device=via_device,
-            sw_version=device.firmware_version,
+            sw_version=_optional_str(device.firmware_version),
             manufacturer=DEFAULT_NAME,
         )
         self._attr_extra_state_attributes = {}
