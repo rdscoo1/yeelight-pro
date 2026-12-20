@@ -1455,3 +1455,30 @@ async def test_bad_node_does_not_stop_other_nodes_or_raise():
     await gtw.on_message(json.dumps(msg).encode())
 
     assert good.prop_params["p"] is True
+
+
+@pytest.mark.asyncio
+async def test_wire_logger_records_raw_traffic_both_ways(caplog):
+    """Raw messages go to a child logger, so they can be enabled on their own."""
+    import logging
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.yeelight_pro.core.gateway.wire")
+    gtw = ProGateway("1.2.3.4")
+
+    class Writer:
+        def write(self, data):
+            pass
+
+        async def drain(self):
+            pass
+
+        def is_closing(self):
+            return False
+
+    gtw.writer = Writer()
+    await gtw._send_internal("gateway_set.prop", wait_result=False, nodes=[{"id": 5, "set": {"p": True}}])
+    await gtw.on_message(b'{"method":"gateway_post.prop","nodes":[{"id":5,"params":{"p":true}}]}')
+
+    wire = [r.getMessage() for r in caplog.records if r.name.endswith(".wire")]
+    assert any(m.startswith("[1.2.3.4] -> ") and '"set": {"p": true}' in m for m in wire)
+    assert any(m.startswith("[1.2.3.4] <- ") and "gateway_post.prop" in m for m in wire)

@@ -1393,6 +1393,108 @@ async def test_silent_device_confirmed_by_read_back_is_not_resent(monkeypatch):
     assert dev._verify_task is None
 
 
+class _LampGateway(FakeGateway):
+    """Acks every command but never echoes; answers read-back from `lamp`.
+
+    `obeys` decides whether a command changes the lamp, `wrapped` whether the
+    read-back node carries its state like a topology node (inside `prop`).
+    """
+
+    def __init__(self, obeys: bool, wrapped: bool, lamp: dict):
+        from custom_components.yeelight_pro.core.gateway import GatewayStatistics
+
+        super().__init__()
+        self.stats = GatewayStatistics()
+        self.obeys = obeys
+        self.wrapped = wrapped
+        self.lamp = dict(lamp)
+
+    async def send(self, method, params=None, wait_result=True, **kwargs):
+        self.sent.append((method, params, wait_result, kwargs))
+        if self.obeys:
+            self.lamp.update(kwargs["nodes"][0]["set"])
+        return {"ok": True}
+
+    async def get_node(self, node_id, wait_result=False):
+        self.get_node_calls.append((node_id, wait_result))
+        if self.wrapped:
+            node = {"id": node_id, "nt": 2, "prop": {"o": True, "params": dict(self.lamp)}}
+        else:
+            node = {"id": node_id, "params": dict(self.lamp)}
+        return {"id": 9001, "nodes": [node]}
+
+
+_OLD_LAMP = {"p": False, "l": 80, "ct": 4000}
+_TURN_ON = {"p": True, "l": 100, "ct": 5500}
+
+
+async def _run_silent_command(monkeypatch, gw):
+    from custom_components.yeelight_pro.core import device as device_module
+
+    monkeypatch.setattr(device_module, "STATE_VERIFY_TIMEOUT", 0.01)
+    dev = _make_light_device()
+    dev.gateways.append(gw)  # type: ignore[arg-type]
+    dev.prop = {"id": 42, "o": True, "params": dict(_OLD_LAMP)}
+    await dev.set_prop(set=dict(_TURN_ON))
+    await asyncio.sleep(0.2)
+    return dev
+
+
+@pytest.mark.asyncio
+async def test_read_back_understands_topology_style_reply(monkeypatch, caplog):
+    """The gateway may answer gateway_get.node with the node wrapped like in its
+    topology. Reading only top-level params missed the new state, so a lamp that
+    obeyed was resent the command twice and reported as failed."""
+    gw = _LampGateway(obeys=True, wrapped=True, lamp=_OLD_LAMP)
+
+    dev = await _run_silent_command(monkeypatch, gw)
+
+    assert len(gw.sent) == 1
+    assert dev.prop_params == _TURN_ON
+    assert dev._expected_state is None
+    assert "State verification failed" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_read_back_topology_style_reply_still_corrects_a_dropped_command(monkeypatch):
+    gw = _LampGateway(obeys=False, wrapped=True, lamp=_OLD_LAMP)
+
+    await _run_silent_command(monkeypatch, gw)
+
+    assert len(gw.sent) == 3  # the command and both corrections
+
+
+@pytest.mark.asyncio
+async def test_read_back_without_params_does_not_resend(monkeypatch, caplog):
+    """A reply that does not carry the state is no evidence either way."""
+
+    class NoParamsGateway(_LampGateway):
+        async def get_node(self, node_id, wait_result=False):
+            return {"id": 9001, "nodes": [{"id": node_id, "prop": {"o": True}}]}
+
+    gw = NoParamsGateway(obeys=False, wrapped=True, lamp=_OLD_LAMP)
+
+    dev = await _run_silent_command(monkeypatch, gw)
+
+    assert len(gw.sent) == 1
+    assert dev._expected_state is None
+    assert "has no params for this device" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_failed_verification_log_says_where_the_state_came_from(monkeypatch, caplog):
+    gw = _LampGateway(obeys=False, wrapped=False, lamp=_OLD_LAMP)
+
+    await _run_silent_command(monkeypatch, gw)
+
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 1
+    message = errors[0].getMessage()
+    assert message.startswith("[42] State verification failed after 2 retries")
+    assert "over 3 commands" in message
+    assert "last state from gateway read-back" in message
+
+
 # ---------- per-channel echoes on multi-gang panels ----------
 
 

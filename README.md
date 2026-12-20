@@ -311,6 +311,35 @@ logger:
 
 Then open **Settings** -> **System** -> **Logs** and filter by `yeelight_pro`.
 
+To debug one kind of problem, enable only the loggers it needs:
+
+| Logger | What it shows |
+|--------|---------------|
+| `custom_components.yeelight_pro.core.device` | Each step of command verification: the echo, the read-back (with the gateway's raw reply), every correction |
+| `custom_components.yeelight_pro.core.gateway` | Connection, keepalive, sent commands, retries |
+| `custom_components.yeelight_pro.core.gateway.wire` | Every raw message to (`->`) and from (`<-`) the gateway, up to 2000 bytes each |
+
+#### "State verification failed after 2 retries"
+
+After a command the integration waits 8 s for the device to report its new state. If it stays silent, the integration asks the gateway for the node's state (read-back). If that state still differs, it resends the command, at most twice, and then logs this error. The message tells you how many commands were sent, over how long, and whether the last state came from the device or from the gateway.
+
+To find the cause:
+
+1. Enable `custom_components.yeelight_pro.core.device` and `custom_components.yeelight_pro.core.gateway.wire` at `debug` and reproduce. The `Read-back reply:` lines show exactly what the gateway answered.
+2. Ask the gateway for the node directly:
+
+   ```yaml
+   action: yeelight_pro.send_command
+   data:
+     host: 192.168.1.100
+     method: gateway_get.node
+     params:
+       id: 4078305
+     throw: true
+   ```
+
+3. If the gateway reports the old state and the device really did not change, check its power (a wall switch cuts smart bulbs off) and its distance to the mesh.
+
 ## Development
 
 ### Local setup
