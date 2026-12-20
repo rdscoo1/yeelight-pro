@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-20
+
 ### Fixed
 - Read-back understands both shapes of the gateway's node reply: state at the top level (`{"id", "params"}`) and wrapped like a topology node (`{"id", "prop": {"params"}}`). With the wrapped shape the new state was never read, so a device that had obeyed was sent the command twice more and reported as "State verification failed after 2 retries". A reply without any state is logged and no longer counts as a report
 
