@@ -17,7 +17,7 @@ from custom_components.yeelight_pro.sensor import XDiagnosticsSensor
 from custom_components.yeelight_pro.sensor import setuper as sensor_setuper
 from custom_components.yeelight_pro.switch import XSwitchEntity
 from custom_components.yeelight_pro.switch import setuper as switch_setuper
-from custom_components.yeelight_pro.update import XGatewayUpdateEntity
+from custom_components.yeelight_pro.update import XUpdateEntity
 from custom_components.yeelight_pro.update import setuper as update_setuper
 
 
@@ -83,7 +83,7 @@ async def test_topology_registers_entities_through_platform_setup_callbacks(hass
     diagnostics = next(
         entity for entity in added["sensor"] if isinstance(entity, XDiagnosticsSensor)
     )
-    update = next(entity for entity in added["update"] if isinstance(entity, XGatewayUpdateEntity))
+    update = next(entity for entity in added["update"] if isinstance(entity, XUpdateEntity))
 
     assert light.unique_id == "stable-gw-100-light"
     assert light.device_info["identifiers"] == {(DOMAIN, "stable-gw-100")}

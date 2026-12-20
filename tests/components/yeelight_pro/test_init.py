@@ -197,7 +197,6 @@ async def test_reload_service_loads_yaml_and_reloads_entries_and_platforms(hass,
     services = ComponentServices(hass)
     await services.handle_reload_config(FakeCall({}))
 
-    assert hass.data[DOMAIN]["config"] == yaml_config[DOMAIN]
     assert reloaded_entries == ["entry-1"]
     assert reloaded_platforms == [(DOMAIN, SUPPORTED_DOMAINS)]
 
@@ -370,3 +369,10 @@ async def test_async_mock_incoming_message_invalid_json_creates_notification(mon
     assert "Invalid JSON" in created["message"]
     assert created["title"] == "Yeelight Pro mock incoming message"
     assert created["notification_id"].endswith("-debug")
+
+
+@pytest.mark.asyncio
+async def test_remove_config_entry_device_lets_home_assistant_remove_it(hass):
+    """HA treats a falsy return as a refusal and shows an error, so return True
+    and leave the actual removal to HA."""
+    assert await yp.async_remove_config_entry_device(hass, None, None) is True

@@ -117,8 +117,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry):
-    """Supported from Hass v2022.3"""
-    dr.async_get(hass).async_remove_device(device.id)
+    """Allow removing a device from the UI; Home Assistant removes it."""
+    return True
 
 
 async def async_add_setuper(hass: HomeAssistant, config, domain, setuper):
@@ -169,11 +169,6 @@ async def get_gateway_from_config(hass, config, renew=False):
     return gtw
 
 
-async def async_reload_integration_config(hass, config):
-    hass.data[DOMAIN]['config'] = config
-    return config
-
-
 class ComponentServices:
     def __init__(self, hass: HomeAssistant):
         self.hass = hass
@@ -182,8 +177,8 @@ class ComponentServices:
             hass, DOMAIN, SERVICE_RELOAD, self.handle_reload_config,
         )
 
-        hass.services.async_register(
-            DOMAIN, 'send_command', self.async_send_command,
+        async_register_admin_service(
+            hass, DOMAIN, 'send_command', self.async_send_command,
             schema=vol.Schema({
                 vol.Required(CONF_HOST): cv.string,
                 vol.Required('method'): cv.string,
@@ -193,8 +188,8 @@ class ComponentServices:
             }),
         )
 
-        hass.services.async_register(
-            DOMAIN, 'mock_incoming_message', self.async_mock_incoming_message,
+        async_register_admin_service(
+            hass, DOMAIN, 'mock_incoming_message', self.async_mock_incoming_message,
             schema=vol.Schema({
                 vol.Optional(CONF_HOST): cv.string,
                 vol.Required('message'): cv.string,
@@ -214,7 +209,6 @@ class ComponentServices:
         config = await async_integration_yaml_config(self.hass, DOMAIN)
         if not config or DOMAIN not in config:
             return
-        await async_reload_integration_config(self.hass, config.get(DOMAIN) or {})
         current_entries = self.hass.config_entries.async_entries(DOMAIN)
         reload_tasks = [
             self.hass.config_entries.async_reload(entry.entry_id)
@@ -322,12 +316,18 @@ class ComponentServices:
         dry_run = dat.get('dry_run', False)
 
         removed_devices = []
+        skipped_hosts = []
         device_registry = dr.async_get(self.hass)
 
         for gtw in self.hass.data[DOMAIN][CONF_GATEWAYS].values():
             if not isinstance(gtw, ProGateway):
                 continue
             if gip and gtw.host != gip:
+                continue
+            if not gtw.last_topology_device_ids:
+                # No topology this session (gateway offline or still starting):
+                # an empty device list would mark every device as stale.
+                skipped_hosts.append(gtw.host)
                 continue
 
             current_device_ids = set(gtw.devices.keys())
@@ -380,6 +380,11 @@ class ComponentServices:
         if removed_devices:
             device_list = "\n".join([f"- {d['name']} (ID: {d['id']})" for d in removed_devices])
             result_msg += f":\n{device_list}"
+        if skipped_hosts:
+            result_msg += (
+                f"\n\nSkipped {', '.join(skipped_hosts)}: no device list from the "
+                "gateway yet. Try again once it is connected."
+            )
 
         persistent_notification.async_create(
             self.hass,
@@ -388,7 +393,11 @@ class ComponentServices:
             notification_id=f"{DOMAIN}-stale-devices",
         )
 
-        return {'removed': removed_devices, 'count': len(removed_devices)}
+        return {
+            'removed': removed_devices,
+            'count': len(removed_devices),
+            'skipped': skipped_hosts,
+        }
         
 def _gateway_registry_key(gateway) -> str:
     """Return the stable registry identity for a gateway."""

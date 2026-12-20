@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `remove_stale_devices` skips a gateway that has not reported its devices yet. While the gateway was offline or still starting, its empty device list made every device look stale, and the service deleted all of them together with their entities
+- Removing a device from the UI no longer shows "rejected by integration": the integration deleted the device itself and returned nothing, which Home Assistant reads as a refusal
+- Covers become unavailable when the device reports offline; the cover entity skipped the shared state handling
+- A node the converters cannot parse is logged and skipped instead of dropping the gateway connection, which used to repeat on every reconnect and take every device offline
+- New motion and contact sensors get their device class right away instead of only after a restart restored their state
+
+### Changed
+- `send_command` and `mock_incoming_message` are admin-only services
+
+### Removed
+- Unused code: `encode_read`/`Converter.read`, `from_nodes`, `get_room`, `get_scene`, the device `entity_id()` helpers, the `enabled`/`poll`/`childs` converter fields, `DEVICE_TYPE_LIGHTS`, `ch_num`, and the unread `hass.data[DOMAIN]['config']` copy of the YAML config. The two firmware update entity classes are merged into one
+
 ## [1.5.1] - 2026-12-18
 
 ### Fixed

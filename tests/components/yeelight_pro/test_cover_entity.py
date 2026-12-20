@@ -165,3 +165,15 @@ def test_cover_prefers_actual_position_over_target():
     # Target-only updates (e.g. state restore) still work as fallback
     entity.async_set_state({"position": 50})
     assert entity.current_cover_position == 50
+
+def test_cover_goes_unavailable_when_device_reports_offline():
+    """The cover override must keep the base handling of `available`."""
+    entity = make_cover_entity()
+    entity.device.gateway.link_down = False
+
+    entity.async_set_state({"available": False})
+    assert entity.available is False
+
+    entity.async_set_state({"available": True, "current_position": 40})
+    assert entity.available is True
+    assert entity.current_cover_position == 40

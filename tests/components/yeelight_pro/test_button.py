@@ -124,7 +124,12 @@ def test_button_setuper_does_not_add_if_entity_already_added():
 @pytest.mark.asyncio
 async def test_scene_entity_async_press_sends_scene_to_gateway():
     """Нажатие сцены должно вызывать gateway.send с правильными параметрами."""
-    device = make_device()
+    from custom_components.yeelight_pro.core.device import GatewayDevice
+
+    gateway = make_device().gateway
+    gateway.is_connected = True
+    device = GatewayDevice(gateway)
+    device.gateways.append(gateway)
     node = {"id": 99, "n": "Relax"}
     conv = SceneConv("scene_99", "button", node=node)
     entity = XSceneEntity(device, conv)

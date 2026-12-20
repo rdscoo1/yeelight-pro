@@ -16,7 +16,6 @@ from . import (
     XEntity,
     platform_setup_factory,
 )
-from .core.device import GatewayDevice
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,10 +23,7 @@ _LOGGER = logging.getLogger(__name__)
 def setuper(add_entities):
     def setup(device: XDevice, conv: Converter):
         if not (entity := device.entities.get(conv.attr)):
-            if conv.attr == 'firmware' and isinstance(device, GatewayDevice):
-                entity = XGatewayUpdateEntity(device, conv)
-            else:
-                entity = XUpdateEntity(device, conv)
+            entity = XUpdateEntity(device, conv)
         entity.queue_add(add_entities)
     return setup
 
@@ -36,15 +32,15 @@ async_setup_entry, async_setup_platform = platform_setup_factory(ENTITY_DOMAIN, 
 
 
 class XUpdateEntity(XEntity, UpdateEntity):
-    """Update entity for device firmware."""
-    
+    """Gateway firmware. Only GatewayDevice has a `firmware` converter."""
+
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_supported_features = UpdateEntityFeature(0)
 
     def __init__(self, device: XDevice, conv: Converter, option=None):
         super().__init__(device, conv, option)
-        self._attr_name = 'Firmware'
+        self._attr_name = 'Gateway Firmware'
         self._attr_installed_version = device.firmware_version
         self._attr_latest_version = device.firmware_version
         self._new_version = None
@@ -62,18 +58,5 @@ class XUpdateEntity(XEntity, UpdateEntity):
 
     @property
     def available(self) -> bool:
-        """Firmware update entity is available when device is online."""
-        return self.device.online if self.device.online is not None else True
-
-
-class XGatewayUpdateEntity(XUpdateEntity):
-    """Update entity for gateway firmware."""
-
-    def __init__(self, device: GatewayDevice, conv: Converter, option=None):
-        super().__init__(device, conv, option)
-        self._attr_name = 'Gateway Firmware'
-
-    @property
-    def available(self) -> bool:
-        """Gateway firmware update is always available when connected."""
+        """Always available, so the installed version stays visible while offline."""
         return True

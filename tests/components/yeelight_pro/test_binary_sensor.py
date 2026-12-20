@@ -73,8 +73,6 @@ def test_binary_sensor_restore_last_state_motion():
     # в extra_state_attributes попадают только подписанные атрибуты
     assert entity._attr_extra_state_attributes["motion"] is True
     assert "ignored" not in entity._attr_extra_state_attributes
-    # для motion ставится класс MOTION
-    assert entity._attr_device_class == BinarySensorDeviceClass.MOTION
 
 
 def test_binary_sensor_restore_last_state_contact():
@@ -85,5 +83,25 @@ def test_binary_sensor_restore_last_state_contact():
 
     assert entity._attr_is_on is True
     assert entity._attr_extra_state_attributes["contact"] is True
-    # для contact ставится класс DOOR
-    assert entity._attr_device_class == BinarySensorDeviceClass.DOOR
+
+
+def test_new_binary_sensors_get_device_class_without_restored_state():
+    """A brand-new sensor has no last state, so the class must come from its converter."""
+    from custom_components.yeelight_pro.core.device import (
+        ContactDevice,
+        DeviceType,
+        MotionDevice,
+        NodeType,
+    )
+
+    cases = [
+        (MotionDevice, DeviceType.MOTION_SENSOR, "motion", BinarySensorDeviceClass.MOTION),
+        (ContactDevice, DeviceType.MAGNET_SENSOR, "contact", BinarySensorDeviceClass.DOOR),
+    ]
+    for cls, dtype, attr, expected in cases:
+        device = cls({"id": 5, "nt": NodeType.MESH, "type": dtype})
+        device.gateways.append(FakeGateway())
+
+        entity = XBinarySensorEntity(device, device.converters[attr])
+
+        assert entity.device_class == expected

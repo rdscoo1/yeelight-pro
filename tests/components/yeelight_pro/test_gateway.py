@@ -189,40 +189,6 @@ async def test_check_available_closes_temporary_socket(monkeypatch):
     assert writer.wait_closed_called is True
 
 
-# ---------- get_scene ----------
-
-
-@pytest.mark.asyncio
-async def test_get_scene_unwraps_scenes(monkeypatch):
-    """get_scene разворачивает поле 'scenes' из ответа send."""
-    gtw = ProGateway("1.2.3.4")
-
-    async def fake_send(method, params=None, wait_result=True):
-        assert method == "gateway_get.scene"
-        assert params == {"id": 42}
-        assert wait_result is True
-        return {"scenes": [1, 2, 3]}
-
-    monkeypatch.setattr(gtw, "send", fake_send)
-
-    res = await gtw.get_scene(42)
-    assert res == [1, 2, 3]
-
-
-@pytest.mark.asyncio
-async def test_get_scene_none_when_no_result(monkeypatch):
-    """Если send вернул None, get_scene тоже возвращает None."""
-    gtw = ProGateway("1.2.3.4")
-
-    async def fake_send(method, params=None, wait_result=True):
-        return None
-
-    monkeypatch.setattr(gtw, "send", fake_send)
-
-    res = await gtw.get_scene(1)
-    assert res is None
-
-
 # ---------- on_message / создание устройств ----------
 
 
@@ -1463,3 +1429,29 @@ async def test_joined_topology_request_does_not_count_as_a_second_silent_timeout
 
 def test_transition_time_defaults_to_one_second():
     assert ProGateway("1.2.3.4").transition_time == 1.0
+
+
+@pytest.mark.asyncio
+async def test_bad_node_does_not_stop_other_nodes_or_raise():
+    """A value the converters cannot parse must not escape on_message: the read
+    loop would drop the link, and the gateway resends the same data on reconnect."""
+    from custom_components.yeelight_pro.core.device import (
+        DeviceType,
+        LightDevice,
+        NodeType,
+    )
+
+    gtw = ProGateway("1.2.3.4")
+    bad = LightDevice({"id": 5, "nt": NodeType.MESH, "type": DeviceType.LIGHT_WITH_COLOR_TEMP})
+    good = LightDevice({"id": 6, "nt": NodeType.MESH, "type": DeviceType.LIGHT})
+    for dvc in (bad, good):
+        gtw.devices[dvc.id] = dvc
+        dvc.gateways.append(gtw)
+
+    msg = {
+        "method": "gateway_post.prop",
+        "nodes": [{"id": 5, "params": {"ct": None}}, {"id": 6, "params": {"p": True}}],
+    }
+    await gtw.on_message(json.dumps(msg).encode())
+
+    assert good.prop_params["p"] is True

@@ -78,15 +78,6 @@ class DeviceType(IntEnum):
     TEMPERATURE_HUMIDITY = 136
 
 
-DEVICE_TYPE_LIGHTS = [
-    DeviceType.LIGHT,
-    DeviceType.LIGHT_WITH_BRIGHTNESS,
-    DeviceType.LIGHT_WITH_COLOR_TEMP,
-    DeviceType.LIGHT_WITH_COLOR,
-    DeviceType.LIGHT_WITH_ZOOM_CT,
-]
-
-
 def _build_device_type_map():
     """Lazy-built registry mapping DeviceType to device class.
 
@@ -122,7 +113,6 @@ class XDevice:
         self.type = node.get('type', 0)
         self.name = node.get('n', '')
         self.cids = node.get('cids')
-        self.ch_num = node.get('ch_num')
         self.prop = {}
         self.entities: dict[str, XEntity] = {}
         self.gateways: list[ProGateway] = []
@@ -208,15 +198,6 @@ class XDevice:
             await gateway.add_device(dvc, setup=not isinstance(dvc, GroupDevice))
         return dvc
 
-    @staticmethod
-    async def from_nodes(gateway: "ProGateway", nodes: list[dict]):
-        res = []
-        for node in nodes:
-            dvc = await XDevice.from_node(gateway, node)   # ← await
-            if dvc is not None:
-                res.append(dvc)
-        return res
-
     async def prop_changed(self, data: dict):
         # Mark that the device has reported since whatever command is in flight.
         self._prop_echo_at = time.monotonic()
@@ -299,13 +280,6 @@ class XDevice:
     def prop_params(self):
         return self.prop.get('params') or {}
 
-    @property
-    def unique_id(self):
-        return f'{self.type}_{self.id}'
-
-    def entity_id(self, conv: Converter):
-        return f'{conv.domain}.yp{self.unique_id}_{conv.attr}'
-
     async def setup_entities(self):
         gateway = self.gateway
         if not gateway:
@@ -329,8 +303,6 @@ class XDevice:
 
     def subscribe_attrs(self, conv: Converter):
         attrs = {conv.attr}
-        if conv.childs:
-            attrs |= set(conv.childs)
         attrs.update(c.attr for c in self.converters.values() if c.parent == conv.attr)
         return attrs
 
@@ -375,14 +347,6 @@ class XDevice:
             else:
                 dat = payload
             conv.encode(self, dat, value[conv.attr])
-        return payload
-
-    def encode_read(self, attrs: set) -> dict:
-        payload = {}
-        for conv in self.converters.values():
-            if conv.attr not in attrs:
-                continue
-            conv.read(self, payload)
         return payload
 
     def update(self, value: dict):
@@ -751,9 +715,6 @@ class GatewayDevice(XDevice):
             return None
         return await self.gateway.send('gateway_set.prop', scenes=[{'id': scene_id}])
 
-    def entity_id(self, conv: Converter):
-        return f'{conv.domain}.yp_{conv.attr}'
-
 
 class LightDevice(XDevice):
     def _setup_light_converters(self):
@@ -834,7 +795,6 @@ class RelayDevice(XDevice):
 class SwitchPanelDevice(RelayDevice, SwitchSensorDevice):
     def setup_converters(self):
         super().setup_converters()
-        SwitchSensorDevice.setup_converters(self)
 
         switches = self.switches
         if len(switches) == 1:
@@ -867,7 +827,7 @@ class KnobDevice(SwitchSensorDevice):
 class MotionDevice(XDevice):
     def setup_converters(self):
         super().setup_converters()
-        self.add_converters(PropBoolConv('motion', 'binary_sensor', prop="mv"))
+        self.add_converters(PropBoolConv('motion', 'binary_sensor', prop="mv", device_class='motion'))
         self.add_converter(EventConv('motion.true'))
         self.add_converter(EventConv('motion.false'))
         if self.type in [DeviceType.MOTION_WITH_LIGHT]:
@@ -891,7 +851,7 @@ class MotionDevice(XDevice):
 class ContactDevice(XDevice):
     def setup_converters(self):
         super().setup_converters()
-        self.add_converter(Converter('contact', 'binary_sensor'))
+        self.add_converter(Converter('contact', 'binary_sensor', device_class='door'))
         self.add_converter(EventConv('contact.open'))
         self.add_converter(EventConv('contact.close'))
 
@@ -920,9 +880,6 @@ class WifiPanelDevice(RelayDoubleDevice):
     async def set_prop(self, **kwargs):
         kwargs['method'] = 'device_set.prop'
         return await super().set_prop(**kwargs)
-
-    def entity_id(self, conv: Converter):
-        return f'{conv.domain}.yp_{self.id}_{conv.attr}'
 
     def setup_converters(self):
         super().setup_converters()
@@ -1011,6 +968,3 @@ class GroupDevice(LightDevice):
     @property
     def online(self):
         return True
-
-    def entity_id(self, conv: Converter):
-        return f'{conv.domain}.yp_group_{self.id}_{conv.attr}'
