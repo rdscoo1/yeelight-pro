@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-20
+
 ### Fixed
 - `remove_stale_devices` skips a gateway that has not reported its devices yet. While the gateway was offline or still starting, its empty device list made every device look stale, and the service deleted all of them together with their entities
 - Removing a device from the UI no longer shows "rejected by integration": the integration deleted the device itself and returned nothing, which Home Assistant reads as a refusal
