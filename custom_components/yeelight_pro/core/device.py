@@ -48,6 +48,18 @@ STATE_VERIFY_TIMEOUT = 8.0  # Seconds to wait for gateway_post.prop before retry
 STATE_VERIFY_RETRIES = 2  # Number of retry attempts on state mismatch
 
 
+def _node_state(node: dict) -> dict:
+    """Return a node's state in the flat gateway_post.prop shape.
+
+    Topology-style nodes wrap their state in `prop` (`{"id", "prop": {"o",
+    "params"}}`); gateway_post.prop nodes carry it flat (`{"id", "params"}`).
+    """
+    wrapped = node.get('prop')
+    if isinstance(wrapped, dict):
+        return {'id': node.get('id'), **wrapped}
+    return node
+
+
 class NodeType(IntEnum):
     GATEWAY = -1
     ROOM = 1
@@ -410,14 +422,30 @@ class XDevice:
         """Ask the gateway for this node's current state and apply it.
 
         A reply delivered as *_post.prop has already been applied by
-        on_message; any other reply carrying our node is applied here.
+        on_message; any other reply carrying our node is applied here. The node
+        may carry its state flat (`{"id", "params"}`, like gateway_post.prop) or
+        wrapped like a topology node (`{"id", "prop": {"o", "params"}}`).
         """
         reply = await self.gateway.get_node(self.id, wait_result=True)
-        if not reply or reply.get('method') in ('gateway_post.prop', 'device_post.prop'):
+        _LOGGER.debug('[%s] Read-back reply: %s', self.id, reply)
+        if not reply:
+            _LOGGER.debug('[%s] Read-back got no reply', self.id)
+            return
+        if reply.get('method') in ('gateway_post.prop', 'device_post.prop'):
             return
         for node in reply.get('nodes') or []:
-            if node.get('id') == self.id:
-                await self.prop_changed(node)
+            if node.get('id') != self.id:
+                continue
+            state = _node_state(node)
+            if 'params' not in state:
+                _LOGGER.warning(
+                    '[%s] Read-back reply has no params for this device, cannot verify: %s',
+                    self.id, node,
+                )
+                return
+            await self.prop_changed(state)
+            return
+        _LOGGER.debug('[%s] Read-back reply does not mention this device', self.id)
 
     async def _verify_state_later(
         self,
@@ -427,6 +455,7 @@ class XDevice:
         attempt: int = 0,
         epoch: int | None = None,
         sent_at: float | None = None,
+        started_at: float | None = None,
     ):
         """Passive state verification - waits for gateway_post.prop, retries on mismatch.
 
@@ -446,6 +475,8 @@ class XDevice:
                 epoch = self._verify_epoch
             if sent_at is None:
                 sent_at = time.monotonic()
+            if started_at is None:
+                started_at = sent_at
             await asyncio.sleep(STATE_VERIFY_TIMEOUT)
 
             owns_retry_chain = self._verify_epoch == epoch
@@ -471,7 +502,15 @@ class XDevice:
             # light, at a rate of hundreds a day. Silence is not evidence of failure,
             # but it is not evidence of success either: a command the mesh dropped
             # never echoes, while the entity already shows the new state. Ask once.
+            # Where `actual` below comes from: the device's own report, or the
+            # gateway's answer to a read-back (its cached view of the node).
+            source = 'device report'
             if self._prop_echo_at <= sent_at and self.gateway:
+                _LOGGER.debug(
+                    '[%s] No report %.1fs after command %s, reading state back',
+                    self.id, STATE_VERIFY_TIMEOUT, expected,
+                )
+                source = 'gateway read-back'
                 await self._read_back()
                 if self._verify_epoch != epoch or not self._expected_state:
                     _LOGGER.debug(
@@ -551,9 +590,10 @@ class XDevice:
                 if self.gateway:
                     self.gateway.stats.state_mismatches += 1
                 _LOGGER.warning(
-                    '[%s] State mismatch after %.1fs: expected %s, actual %s (retry %d/%d)',
-                    self.id, STATE_VERIFY_TIMEOUT, expected, reported,
-                    attempt + 1, STATE_VERIFY_RETRIES,
+                    '[%s] %s: state mismatch after %.1fs: expected %s, actual %s '
+                    '(from %s), resending %s (retry %d/%d)',
+                    self.id, self.name, STATE_VERIFY_TIMEOUT, expected, reported,
+                    source, sorted(still_wrong), attempt + 1, STATE_VERIFY_RETRIES,
                 )
 
                 if self.gateway:
@@ -572,14 +612,18 @@ class XDevice:
                         self._schedule_verify(
                             self._verify_state_later(
                                 expected, retry_cmd, retry_node, attempt + 1, epoch,
-                                sent_at=resent_at,
+                                sent_at=resent_at, started_at=started_at,
                             ),
                             epoch,
                         )
             else:
                 _LOGGER.error(
-                    '[%s] State verification failed after %d retries: expected %s, actual %s',
+                    '[%s] State verification failed after %d retries: expected %s, actual %s. '
+                    'Device %r (online=%s) kept reporting the old state over %d commands '
+                    'and %.1fs; last state from %s',
                     self.id, STATE_VERIFY_RETRIES, expected, reported,
+                    self.name, self.online, STATE_VERIFY_RETRIES + 1,
+                    time.monotonic() - started_at, source,
                 )
                 self._expected_state = None
                 self._verify_task = None

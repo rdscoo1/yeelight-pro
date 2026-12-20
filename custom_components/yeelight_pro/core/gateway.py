@@ -18,6 +18,10 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+# Raw gateway traffic, one line per message each way. A child logger, so it can
+# be enabled on its own: custom_components.yeelight_pro.core.gateway.wire: debug
+_WIRE_LOGGER = logging.getLogger(f'{__name__}.wire')
+WIRE_LOG_MAX_BYTES = 2000  # topology dumps can be large
 MSG_SPLIT = b'\r\n'
 
 # Reconnect backoff settings
@@ -607,6 +611,7 @@ class ProGateway:
 
     async def on_message(self, msg: bytes) -> None:
         """Handle incoming message from gateway."""
+        _WIRE_LOGGER.debug('[%s] <- %s', self.host, msg[:WIRE_LOG_MAX_BYTES])
         try:
             dat = json.loads(msg.decode()) or {}
             # Reset error count on successful parse
@@ -766,9 +771,11 @@ class ProGateway:
                     **kwargs,
                 }
                 self.log.debug('[%s] Send: %s id=%s', self.host, method, cid)
+                raw = json.dumps(dat).encode()
+                _WIRE_LOGGER.debug('[%s] -> %s', self.host, raw[:WIRE_LOG_MAX_BYTES])
 
                 try:
-                    self.writer.write(json.dumps(dat).encode() + MSG_SPLIT)
+                    self.writer.write(raw + MSG_SPLIT)
                     await self.writer.drain()
                     self.stats.messages_sent += 1
                 except Exception as exc:  # noqa: BLE001

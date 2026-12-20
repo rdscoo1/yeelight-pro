@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Read-back understands both shapes of the gateway's node reply: state at the top level (`{"id", "params"}`) and wrapped like a topology node (`{"id", "prop": {"params"}}`). With the wrapped shape the new state was never read, so a device that had obeyed was sent the command twice more and reported as "State verification failed after 2 retries". A reply without any state is logged and no longer counts as a report
+
+### Added
+- Debug logging for command verification: the gateway's raw read-back reply, where the compared state came from, which keys are resent, and, in the final error, the device name, online flag, number of commands and elapsed time
+- `custom_components.yeelight_pro.core.gateway.wire` logger with every raw message to and from the gateway, so traffic can be enabled on its own
+
 ## [1.5.2] - 2026-12-20
 
 ### Fixed
