@@ -26,8 +26,6 @@ def setuper(add_entities):
         if not (entity := device.entities.get(conv.attr)):
             if conv.attr == 'connection' and isinstance(device, GatewayDevice):
                 entity = XGatewayConnectionEntity(device, conv)
-            elif conv.attr == 'motion':
-                entity = XBinarySensorEntity(device, conv)
             else:
                 entity = XBinarySensorEntity(device, conv)
         entity.queue_add(add_entities)
@@ -51,11 +49,6 @@ class XBinarySensorEntity(XEntity, BinarySensorEntity, RestoreEntity):
         for k, v in attrs.items():
             if k in self.subscribed_attrs:
                 self._attr_extra_state_attributes[k] = v
-
-        if self._name == 'motion':
-            self._attr_device_class = BinarySensorDeviceClass.MOTION
-        if self._name == 'contact':
-            self._attr_device_class = BinarySensorDeviceClass.DOOR
 
 
 class XGatewayConnectionEntity(XEntity, BinarySensorEntity):

@@ -119,7 +119,7 @@ yeelight_pro:
 
 ### `yeelight_pro.send_command`
 
-Send a raw command to a gateway. The result is also fired on the Home Assistant event bus as `yeelight_pro.send_command`.
+Send a raw command to a gateway. The result is also fired on the Home Assistant event bus as `yeelight_pro.send_command`. Admin users only.
 
 ```yaml
 service: yeelight_pro.send_command
@@ -143,7 +143,7 @@ Fields:
 
 ### `yeelight_pro.mock_incoming_message`
 
-Inject a JSON gateway message into the message handler for debugging.
+Inject a JSON gateway message into the message handler for debugging. Admin users only.
 
 ```yaml
 service: yeelight_pro.mock_incoming_message

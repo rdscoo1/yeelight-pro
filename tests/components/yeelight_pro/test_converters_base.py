@@ -35,12 +35,6 @@ def test_converter_encode_decode_basic():
     conv.encode(dev, payload, 456)
     assert payload["p"] == 456
 
-    # read ничего не делает, если prop не задан
-    payload = {}
-    conv2 = Converter("x")
-    conv2.read(dev, payload)
-    assert payload == {}
-
 
 def test_boolconv_encode_decode():
     dev = DummyDevice()

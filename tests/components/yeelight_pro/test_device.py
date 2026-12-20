@@ -101,7 +101,7 @@ def make_xdevice():
     return dev
 
 
-# ---------- from_node / from_nodes ----------
+# ---------- from_node ----------
 
 
 @pytest.mark.asyncio
@@ -149,31 +149,26 @@ async def test_from_node_reuses_existing_device_and_updates_name():
 
 
 @pytest.mark.asyncio
-async def test_from_nodes_returns_only_supported_devices():
+async def test_from_node_ignores_unsupported_node_types():
     gw = FakeGateway()
-    nodes = [
-        {"id": 1, "nt": NodeType.MESH, "type": DeviceType.LIGHT},
-        {"id": 2, "nt": 0, "type": DeviceType.LIGHT},  # невалидный nt -> должен быть проигнорирован
-    ]
 
-    devices = await XDevice.from_nodes(gw, nodes)
+    light = await XDevice.from_node(gw, {"id": 1, "nt": NodeType.MESH, "type": DeviceType.LIGHT})
+    # невалидный nt -> узел игнорируется
+    ignored = await XDevice.from_node(gw, {"id": 2, "nt": 0, "type": DeviceType.LIGHT})
 
-    # должен вернуться только один корректный девайс
-    assert len(devices) == 1
-    assert isinstance(devices[0], LightDevice)
-    assert devices[0].id == 1
-    # во втором узле nt=0, поэтому девайс для него не создаётся
+    assert isinstance(light, LightDevice)
+    assert light.id == 1
+    assert ignored is None
     assert 2 not in gw.devices
 
 
-# ---------- subscribe_attrs / decode / encode / encode_read / update ----------
+# ---------- subscribe_attrs / decode / encode / update ----------
 
 
-def test_subscribe_attrs_collects_self_childs_and_children_converters():
+def test_subscribe_attrs_collects_self_and_children_converters():
     dev = make_xdevice()
 
     main = Converter("main")
-    main.childs = {"child1", "child2"}
 
     child = Converter("child1", parent="main")
     other = Converter("other", parent="other_parent")
@@ -181,7 +176,7 @@ def test_subscribe_attrs_collects_self_childs_and_children_converters():
     dev.add_converters(main, child, other)
 
     attrs = dev.subscribe_attrs(main)
-    assert attrs == {"main", "child1", "child2"}
+    assert attrs == {"main", "child1"}
 
 
 def test_decode_uses_prop_and_params_for_propconv():
@@ -234,21 +229,6 @@ def test_encode_builds_set_section_for_propconv():
     payload = dev.encode({"plain": 10, "in_params": 20})
     assert payload["plain"] == 10
     assert payload["set"]["p1"] == 20
-
-
-def test_encode_read_calls_read_only_for_requested_attrs():
-    dev = make_xdevice()
-
-    class ReadConv(Converter):
-        def read(self, device, payload):
-            payload[self.attr] = "read"
-
-    c1 = ReadConv("a")
-    c2 = ReadConv("b")
-    dev.add_converters(c1, c2)
-
-    payload = dev.encode_read({"b"})
-    assert payload == {"b": "read"}
 
 
 def test_update_pushes_state_to_interested_entities_only():
@@ -524,19 +504,6 @@ async def test_gatewaydevice_add_scene_is_idempotent_for_duplicate_topology():
     assert gwdev.converters["scene_7"] is conv
     assert conv.node["n"] == "Scene 7 updated"
     assert len(gw.setup_entity_calls) == setup_calls_after_first
-
-
-def test_entity_id_for_gatewaydevice_and_xdevice():
-    # обычный XDevice
-    dev = XDevice({"id": 1, "nt": NodeType.MESH, "type": DeviceType.LIGHT})
-    conv = Converter("light", domain="light")
-    assert dev.entity_id(conv) == "light.yp1_1_light"
-
-    # gateway device использует yp_ без id в середине
-    gw = FakeGateway()
-    gwdev = GatewayDevice(gw)
-    conv2 = Converter("scene_1", domain="button")
-    assert gwdev.entity_id(conv2) == "button.yp_scene_1"
 
 
 # ---------- State verification (P0 bug regression) ----------

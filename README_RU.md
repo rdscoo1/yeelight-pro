@@ -119,7 +119,7 @@ yeelight_pro:
 
 ### `yeelight_pro.send_command`
 
-Отправляет сырую команду на шлюз. Результат также публикуется в шину событий Home Assistant как `yeelight_pro.send_command`.
+Отправляет сырую команду на шлюз. Результат также публикуется в шину событий Home Assistant как `yeelight_pro.send_command`. Только для администраторов.
 
 ```yaml
 service: yeelight_pro.send_command
@@ -143,7 +143,7 @@ data:
 
 ### `yeelight_pro.mock_incoming_message`
 
-Передает JSON-сообщение в обработчик сообщений шлюза для отладки.
+Передает JSON-сообщение в обработчик сообщений шлюза для отладки. Только для администраторов.
 
 ```yaml
 service: yeelight_pro.mock_incoming_message

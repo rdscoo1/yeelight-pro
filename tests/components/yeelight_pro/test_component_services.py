@@ -284,6 +284,8 @@ class StaleGateway(ProGateway):
         self.config_entry = type("ConfigEntry", (), {"unique_id": unique_id})() if unique_id else None
         self.pid = 1
         self.devices = {did: True for did in (device_ids or [])}
+        # A gateway that has answered with its topology this session.
+        self._last_topology_devices = set(self.devices)
         self.sent = []
 
     async def send(self, method, params=None, wait_result=True, **kwargs):
@@ -331,6 +333,41 @@ async def test_remove_stale_devices_removes_missing_for_supported_identifier_pre
     assert result["count"] == 1
     assert result["removed"][0]["id"] == 200
     assert registry.removed == ["dev-200"]
+
+
+@pytest.mark.asyncio
+async def test_remove_stale_devices_skips_gateway_without_topology(monkeypatch):
+    """Before the gateway reports its devices, nothing may be treated as stale."""
+    hass = FakeHass()
+    monkeypatch.setattr(yp, "async_register_admin_service", lambda *a, **k: None)
+    notes = []
+    monkeypatch.setattr(yp.persistent_notification, "async_create", lambda *a, **k: notes.append(a))
+
+    gw = StaleGateway(device_ids=[])  # offline at startup: no devices, no topology
+    hass.data[DOMAIN][CONF_GATEWAYS]["entry-1"] = gw
+
+    entries = [
+        FakeDeviceEntry("dev-100", "Light", {(DOMAIN, "entry-1-100")}),
+        FakeDeviceEntry("dev-200", "Sensor", {(DOMAIN, "entry-1-200")}),
+    ]
+    registry = FakeDeviceRegistry(entries)
+
+    import homeassistant.helpers.device_registry as dr
+    monkeypatch.setattr(dr, "async_get", lambda hass: registry)
+    monkeypatch.setattr(dr, "async_entries_for_config_entry",
+                        lambda reg, eid: entries)
+
+    services = yp.ComponentServices(hass)
+
+    class Call:
+        data = {"dry_run": False}  # noqa: RUF012
+
+    result = await services.async_remove_stale_devices(Call())
+
+    assert registry.removed == []
+    assert result["count"] == 0
+    assert result["skipped"] == ["1.2.3.4"]
+    assert "Skipped 1.2.3.4" in notes[0][1]
 
 
 @pytest.mark.asyncio

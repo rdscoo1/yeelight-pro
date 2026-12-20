@@ -37,6 +37,7 @@ class XCoverEntity(XEntity, CoverEntity, RestoreEntity):
 
     @callback
     def async_set_state(self, data: dict):
+        super().async_set_state(data)
         # Map device run_state to cover open/close state
         if 'run_state' in data:
             run_state = data['run_state']

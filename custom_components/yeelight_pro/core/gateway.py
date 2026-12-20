@@ -673,24 +673,29 @@ class ProGateway:
             nid = node.get("id")
             if nid is None:
                 continue
-            if is_topology:
-                dvc = await XDevice.from_node(self, node)
-            else:
-                dvc = None
-
-            if not dvc:
-                dvc = self.device if nid == 0 else self.devices.get(nid)
-            if not dvc:
-                self.log.debug('[%s] Device not found for node: %s', self.host, nid)
-                continue
-
-            if cmd in ("gateway_post.prop", "device_post.prop"):
-                await dvc.prop_changed(node)
-            elif cmd in ("gateway_post.event", "device_post.event"):
-                await dvc.event_fired(node)
+            try:
+                await self._handle_node(cmd, is_topology, nid, node)
+            except Exception:
+                # One malformed node must not take the link (and every other
+                # device) down: the gateway would resend it after reconnecting.
+                self.log.exception('[%s] Failed to handle node %s from %s', self.host, nid, cmd)
 
         if is_topology:
             await self._finalize_groups()
+
+    async def _handle_node(self, cmd: str | None, is_topology: bool, nid: Any, node: dict) -> None:
+        """Apply one node of an incoming message to its device."""
+        dvc = await XDevice.from_node(self, node) if is_topology else None
+        if not dvc:
+            dvc = self.device if nid == 0 else self.devices.get(nid)
+        if not dvc:
+            self.log.debug('[%s] Device not found for node: %s', self.host, nid)
+            return
+
+        if cmd in ("gateway_post.prop", "device_post.prop"):
+            await dvc.prop_changed(node)
+        elif cmd in ("gateway_post.event", "device_post.event"):
+            await dvc.event_fired(node)
 
     async def send(self, method: str, wait_result: bool = True, **kwargs: Any) -> dict | None:
         """Send a command to the gateway with retry."""
@@ -850,17 +855,6 @@ class ProGateway:
         cmd = 'device_get.node' if self.pid == PID_WIFI_PANEL else 'gateway_get.node'
         return await self.send(cmd, params={'id': nid}, wait_result=wait_result)
 
-    async def get_room(self, rid: int = 0, wait_result: bool = True) -> dict | None:
-        """Get room information."""
-        return await self.send('gateway_get.room', params={'id': rid}, wait_result=wait_result)
-
-    async def get_scene(self, rid: int = 0, wait_result: bool = True) -> list | None:
-        """Get scenes list."""
-        res = await self.send('gateway_get.scene', params={'id': rid}, wait_result=wait_result)
-        if res:
-            return res.get('scenes', [])
-        return None
-    
     @property
     def is_connected(self) -> bool:
         """Return True if gateway is connected."""

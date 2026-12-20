@@ -18,21 +18,11 @@ class Converter:
     prop: str | None = None
     parent: str | None = None
 
-    enabled: bool | None = True  # support: True, False, None (lazy setup)
-    poll: bool = False  # hass should_poll
-
-    # don't init with dataclass because no type:
-    childs = None  # set or dict? of children attributes
-
     def decode(self, device: "XDevice", payload: dict, value: Any):
         payload[self.attr] = value
 
     def encode(self, device: "XDevice", payload: dict, value: Any):
         payload[self.prop or self.attr] = value
-
-    def read(self, device: "XDevice", payload: dict):
-        if not self.prop:
-            return
 
 
 class BoolConv(Converter):
