@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-22
+
 ### Fixed
 - Allow 10 more seconds for late state reports after two retries. A final gateway query must confirm a mismatch before verification logs an error. Missing data produces a warning. No extra control command is sent.
 
