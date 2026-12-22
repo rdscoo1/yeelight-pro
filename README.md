@@ -321,7 +321,9 @@ To debug one kind of problem, enable only the loggers it needs:
 
 #### "State verification failed after 2 retries"
 
-After a command the integration waits 8 s for the device to report its new state. If it stays silent, the integration asks the gateway for the node's state (read-back). If that state still differs, it resends the command, at most twice, and then logs this error. The message tells you how many commands were sent, over how long, and whether the last state came from the device or from the gateway.
+After each command the integration waits 8 seconds for a report. If none arrives, it asks the gateway for the node state. A mismatch triggers up to two retries. If the state still differs after the third check, the integration waits another 10 seconds for a late report, then reads the state once more. It logs this error only if the final reply confirms a mismatch. Missing data produces a warning.
+
+At DEBUG level, look for `Late state confirmation` to see the elapsed time since the original command, the source of the confirmation and the reported values. A gateway response reflects its view of the device, which can lag behind the physical change.
 
 To find the cause:
 

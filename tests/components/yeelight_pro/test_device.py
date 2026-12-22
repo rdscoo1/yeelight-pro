@@ -943,6 +943,7 @@ async def test_set_prop_retry_chain_survives_eager_task_start(monkeypatch):
     from custom_components.yeelight_pro.core.gateway import GatewayStatistics
 
     monkeypatch.setattr(device_module, "STATE_VERIFY_TIMEOUT", 0.01)
+    monkeypatch.setattr(device_module, "STATE_VERIFY_GRACE", 0.01)
 
     dev = _make_light_device()
     gw = FakeGateway()
@@ -1432,6 +1433,7 @@ async def _run_silent_command(monkeypatch, gw):
     from custom_components.yeelight_pro.core import device as device_module
 
     monkeypatch.setattr(device_module, "STATE_VERIFY_TIMEOUT", 0.01)
+    monkeypatch.setattr(device_module, "STATE_VERIFY_GRACE", 0.01)
     dev = _make_light_device()
     dev.gateways.append(gw)  # type: ignore[arg-type]
     dev.prop = {"id": 42, "o": True, "params": dict(_OLD_LAMP)}
@@ -1560,3 +1562,59 @@ async def test_concurrent_channel_commands_are_all_verified():
     live = [t for t in dev.hass.created_tasks if not t.done()]
     assert live == [dev._verify_task]
     await dev.async_cancel_verify_task()
+
+
+@pytest.mark.asyncio
+async def test_late_report_during_grace(monkeypatch, caplog):
+    from custom_components.yeelight_pro.core import device as device_module
+
+    caplog.set_level("DEBUG", logger=device_module.__name__)
+    monkeypatch.setattr(device_module, "STATE_VERIFY_TIMEOUT", 0.01)
+    gw = _LampGateway(obeys=False, wrapped=False, lamp=_OLD_LAMP)
+    dev = _make_light_device()
+    dev.gateways.append(gw)
+    dev.prop = {"id": 42, "params": dict(_OLD_LAMP)}
+    waiting = asyncio.Event()
+    original_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        if delay == 10.0:
+            waiting.set()
+        await original_sleep(delay)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    await dev.set_prop(set=dict(_TURN_ON))
+    await asyncio.wait_for(waiting.wait(), timeout=1)
+    await dev.prop_changed({"id": 42, "params": dict(_TURN_ON)})
+    assert len(gw.sent) == len(gw.get_node_calls) == 3
+    assert dev._verify_task is dev._expected_state is None
+    assert "Late state confirmation" in caplog.text
+    assert "via device report" in caplog.text
+    assert "State verification failed" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("final", [_TURN_ON, None, {"l": 100}])
+async def test_final_read_back_requires_fresh_mismatch(monkeypatch, caplog, final):
+    caplog.set_level("DEBUG", logger="custom_components.yeelight_pro.core.device")
+
+    class LateGateway(_LampGateway):
+        async def get_node(self, node_id, wait_result=False):
+            if len(self.get_node_calls) == 3:
+                if final is None:
+                    self.get_node_calls.append((node_id, wait_result))
+                    return None
+                self.lamp = final
+            return await super().get_node(node_id, wait_result)
+
+    gw = LateGateway(obeys=False, wrapped=True, lamp=_OLD_LAMP)
+    dev = await _run_silent_command(monkeypatch, gw)
+    assert len(gw.sent) == 3
+    assert len(gw.get_node_calls) == 4
+    assert dev._verify_task is dev._expected_state is None
+    assert "State verification failed" not in caplog.text
+    if final == _TURN_ON:
+        assert "Late state confirmation" in caplog.text
+        assert "via gateway read-back" in caplog.text
+    else:
+        assert "State unconfirmed" in caplog.text
