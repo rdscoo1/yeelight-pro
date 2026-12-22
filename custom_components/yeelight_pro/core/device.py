@@ -44,6 +44,7 @@ _LOGGER = logging.getLogger(__name__)
 # command waits behind the first. Any fixed deadline will sometimes expire before
 # the echo - that is why a deadline alone must never be read as "the command
 # failed"; see the echo gate in _verify_state_later.
+STATE_VERIFY_GRACE = 10.0  # Allow a late report before the final read-back
 STATE_VERIFY_TIMEOUT = 8.0  # Seconds to wait for gateway_post.prop before retry
 STATE_VERIFY_RETRIES = 2  # Number of retry attempts on state mismatch
 
@@ -210,7 +211,7 @@ class XDevice:
             await gateway.add_device(dvc, setup=not isinstance(dvc, GroupDevice))
         return dvc
 
-    async def prop_changed(self, data: dict):
+    async def prop_changed(self, data: dict, *, source: str = 'device report'):
         # Mark that the device has reported since whatever command is in flight.
         self._prop_echo_at = time.monotonic()
         has_new = False
@@ -243,7 +244,14 @@ class XDevice:
                 if k not in actual or actual[k] != v
             }
             if not remaining:
-                _LOGGER.debug('[%s] State verified via gateway_post.prop', self.id)
+                started = self._expected_state.get('verification_started_at')
+                if started is not None:
+                    _LOGGER.debug(
+                        '[%s] Late state confirmation after %.3fs via %s: %s',
+                        self.id, time.monotonic() - started, source, actual,
+                    )
+                else:
+                    _LOGGER.debug('[%s] State verified via %s', self.id, source)
                 await self.async_cancel_verify_task()
 
     async def event_fired(self, data: dict):
@@ -418,7 +426,7 @@ class XDevice:
         except asyncio.CancelledError:
             pass
 
-    async def _read_back(self) -> None:
+    async def _read_back(self) -> dict | None:
         """Ask the gateway for this node's current state and apply it.
 
         A reply delivered as *_post.prop has already been applied by
@@ -431,20 +439,19 @@ class XDevice:
         if not reply:
             _LOGGER.debug('[%s] Read-back got no reply', self.id)
             return
-        if reply.get('method') in ('gateway_post.prop', 'device_post.prop'):
-            return
         for node in reply.get('nodes') or []:
             if node.get('id') != self.id:
                 continue
             state = _node_state(node)
-            if 'params' not in state:
+            if not isinstance(state.get('params'), dict):
                 _LOGGER.warning(
                     '[%s] Read-back reply has no params for this device, cannot verify: %s',
                     self.id, node,
                 )
                 return
-            await self.prop_changed(state)
-            return
+            if reply.get('method') not in ('gateway_post.prop', 'device_post.prop'):
+                await self.prop_changed(state, source='gateway read-back')
+            return state['params']
         _LOGGER.debug('[%s] Read-back reply does not mention this device', self.id)
 
     async def _verify_state_later(
@@ -617,14 +624,36 @@ class XDevice:
                             epoch,
                         )
             else:
-                _LOGGER.error(
-                    '[%s] State verification failed after %d retries: expected %s, actual %s. '
-                    'Device %r (online=%s) kept reporting the old state over %d commands '
-                    'and %.1fs; last state from %s',
-                    self.id, STATE_VERIFY_RETRIES, expected, reported,
-                    self.name, self.online, STATE_VERIFY_RETRIES + 1,
-                    time.monotonic() - started_at, source,
+                # A matching report cancels this task during the grace period.
+                self._expected_state['verification_started_at'] = started_at
+                _LOGGER.debug(
+                    '[%s] Waiting %.1fs for a late report before final read-back: %s',
+                    self.id, STATE_VERIFY_GRACE, expected,
                 )
+                await asyncio.sleep(STATE_VERIFY_GRACE)
+                if self._verify_epoch != epoch or not self._expected_state:
+                    return
+                final = await self._read_back() if self.gateway else None
+                if self._verify_epoch != epoch or not self._expected_state:
+                    return
+
+                # Never turn cached values missing from the final reply into evidence.
+                expected = self._expected_state['params']
+                reported = {k: v for k, v in (final or {}).items() if k in expected}
+                if any(v != expected[k] for k, v in reported.items()):
+                    _LOGGER.error(
+                        '[%s] State verification failed after %d retries: expected %s, actual %s. '
+                        'Device %r (online=%s) mismatch over %d commands '
+                        'and %.1fs; last state from gateway read-back',
+                        self.id, STATE_VERIFY_RETRIES, expected, reported,
+                        self.name, self.online, STATE_VERIFY_RETRIES + 1,
+                        time.monotonic() - started_at,
+                    )
+                else:
+                    _LOGGER.warning(
+                        '[%s] State unconfirmed after %.1fs: final read-back missing %s',
+                        self.id, time.monotonic() - started_at, sorted(expected),
+                    )
                 self._expected_state = None
                 self._verify_task = None
 
