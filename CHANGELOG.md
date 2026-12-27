@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-27
+
 ### Fixed
 - Devices are linked to their gateway by its registry id where Home Assistant supports it. The deprecated `via_device` stops working in Home Assistant 2027.8 and logged a warning. Older versions keep the previous way
 - The gateway is registered before its devices, so a device added first no longer stays without a link. An existing link is kept when the gateway is not known yet
