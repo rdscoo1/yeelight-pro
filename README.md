@@ -236,7 +236,7 @@ The gateway diagnostics sensor reports connection health as:
 
 Diagnostics attributes include uptime, message counts, command success/failure counts, retry counts, success rate, reconnect count, keepalive results, last error, transition time, and topology cache age.
 
-Home Assistant config-entry diagnostics are also implemented and redact host values.
+Home Assistant config-entry diagnostics are also implemented and redact host values. Their `metrics` block counts command outcomes, retries and confirmation times without naming devices; [docs/METRICS.md](docs/METRICS.md) describes the fields and how to compare two versions.
 
 ## Automation Examples
 

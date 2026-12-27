@@ -149,6 +149,8 @@ class XLightEntity(XEntity, LightEntity):
     async def async_turn_on(self, **kwargs):
         """Turn the entity on."""
         kwargs[self._name] = True
+        if ATTR_RGB_COLOR in kwargs or ATTR_COLOR_TEMP_KELVIN in kwargs:
+            self._new_revision('color_temp')  # a failing older prestage must not undo this
         # Record user intent so subsequent gateway echoes don't flip the mode.
         if ATTR_RGB_COLOR in kwargs:
             self._user_color_mode = ColorMode.RGB
@@ -177,9 +179,10 @@ class XLightEntity(XEntity, LightEntity):
         if ATTR_COLOR_TEMP_KELVIN in payload:
             payload['color_temp'] = payload.pop(ATTR_COLOR_TEMP_KELVIN)
         payload[self._name] = on
+        revision = self._new_revision(self._name)
         ret = await self.device_send_props(payload)
         if ret:
-            self._attr_is_on = on
+            self._accept_ack(revision, '_attr_is_on', on)
             if self.added:
                 self.async_write_ha_state()
         return ret
@@ -187,6 +190,8 @@ class XLightEntity(XEntity, LightEntity):
     async def async_prestage_color_temp(self, **kwargs):
         """Set color temperature while the light is OFF (no power change)."""
         payload: dict = {}
+        revision = None
+        previous = (self._attr_color_temp_kelvin, self._attr_color_mode)
 
         if ATTR_COLOR_TEMP_KELVIN in kwargs:
             k = self._clamp_ct_kelvin(int(kwargs[ATTR_COLOR_TEMP_KELVIN]))
@@ -196,13 +201,20 @@ class XLightEntity(XEntity, LightEntity):
                 return True
 
             payload["color_temp"] = k
+            revision = self._new_revision('color_temp')
             self._attr_color_temp_kelvin = k
             self._attr_color_mode = ColorMode.COLOR_TEMP
 
         if not payload:
             return False
 
-        ret = await self.device_send_props(payload)
+        ret = None
+        try:
+            ret = await self.device_send_props(payload)
+        finally:
+            # Not delivered: forget it, or the check above would skip the next try.
+            if not ret and self._revisions.get('color_temp') == revision:
+                self._attr_color_temp_kelvin, self._attr_color_mode = previous
         if ret and self.added:
             self.async_write_ha_state()
         return ret

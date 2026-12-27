@@ -47,9 +47,10 @@ class XSwitchEntity(XEntity, SwitchEntity):
     async def async_turn(self, on=True, **kwargs):
         """Turn the entity on/off."""
         kwargs[self._name] = on
+        revision = self._new_revision(self._name)
         ret = await self.device_send_props(kwargs)
         if ret:
-            self._attr_is_on = on
+            self._accept_ack(revision, '_attr_is_on', on)
             if self.added:
                 self.async_write_ha_state()
         return ret

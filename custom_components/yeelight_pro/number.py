@@ -78,8 +78,9 @@ class XNumberEntity(XEntity, NumberEntity):
         if value is None:
             return False
 
+        revision = self._new_revision(self._name)
         if ret := await self.device_send_props({self._name: value}):
-            self._attr_native_value = value
+            self._accept_ack(revision, '_attr_native_value', value)
             self.async_write_ha_state()
         return ret
 

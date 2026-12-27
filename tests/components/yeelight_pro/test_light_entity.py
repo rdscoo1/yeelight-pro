@@ -3,7 +3,6 @@ import asyncio
 import pytest
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
-    ATTR_COLOR_TEMP,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ATTR_TRANSITION,
@@ -21,6 +20,8 @@ from custom_components.yeelight_pro.core.converters.base import (
 from custom_components.yeelight_pro.core.device import XDevice
 from custom_components.yeelight_pro.light import XLightEntity
 from custom_components.yeelight_pro.light import setuper as light_setuper
+
+ATTR_COLOR_TEMP = "color_temp"  # the converter's name; the constant left HA in 2026
 
 
 class FakeBus:

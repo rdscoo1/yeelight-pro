@@ -86,7 +86,9 @@ async def test_topology_registers_entities_through_platform_setup_callbacks(hass
     update = next(entity for entity in added["update"] if isinstance(entity, XUpdateEntity))
 
     assert light.unique_id == "stable-gw-100-light"
-    assert light.device_info["identifiers"] == {(DOMAIN, "stable-gw-100")}
+    info = light.device_info  # a dict in older Home Assistant, a dataclass since 2026.12
+    identifiers = info["identifiers"] if isinstance(info, dict) else info.identifiers
+    assert identifiers == {(DOMAIN, "stable-gw-100")}
     assert switch.unique_id == "stable-gw-101-switch1"
     assert scene.unique_id == "stable-gw-stable-gw-scene_102"
     assert connection.unique_id == "stable-gw-stable-gw-connection"

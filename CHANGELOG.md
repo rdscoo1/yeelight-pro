@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Devices are linked to their gateway by its registry id where Home Assistant supports it. The deprecated `via_device` stops working in Home Assistant 2027.8 and logged a warning. Older versions keep the previous way
+- The gateway is registered before its devices, so a device added first no longer stays without a link. An existing link is kept when the gateway is not known yet
+- A late reply to a command no longer overwrites a newer state of a light, switch or number: turning a light on and pressing the wall switch before the reply came left it shown as on
+- `light.prestage_color_temp` no longer remembers a temperature the gateway did not accept. Repeating the call did nothing until the lamp reported another value
+- `remove_stale_devices` no longer stops with a `KeyError` on a device that has both an old and a new identifier, and keeps a device if any of its identifiers is still current
+- The diagnostics download no longer contains the gateway address in the entry title, the last error and the gateway's device id
+
+### Added
+- `metrics` block in the diagnostics download: one outcome per command, transport and correcting retries, reads, timeouts and confirmation time histograms, with anonymous device labels. See [docs/METRICS.md](docs/METRICS.md)
+- `tools/compare_metrics.py` calculates retries per 100 commands and the p95 between two downloads
+
 ## [1.5.4] - 2026-12-22
 
 ### Fixed

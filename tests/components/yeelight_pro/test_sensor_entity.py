@@ -10,6 +10,11 @@ from custom_components.yeelight_pro.sensor import (
 )
 
 
+def info_field(info, name):
+    """Read a DeviceInfo field: a dict in older Home Assistant, a dataclass since 2026.12."""
+    return info.get(name) if isinstance(info, dict) else getattr(info, name)
+
+
 class FakeHass:
     """Минимальный hass: нужен только loop для XActionEntity."""
 
@@ -105,8 +110,8 @@ def test_xentity_uses_config_entry_unique_id_for_stable_child_identity():
     entity = XSensorEntity(device, Converter("temperature", "sensor"))
 
     assert entity._attr_unique_id == "127.0.0.1-dev-1-temperature"
-    assert entity._attr_device_info["identifiers"] == {(DOMAIN, "127.0.0.1-dev-1")}
-    assert entity._attr_device_info["via_device"] == (DOMAIN, "127.0.0.1-127.0.0.1")
+    # The link to the gateway needs the registry: see test_device_registry.py.
+    assert info_field(entity._attr_device_info, "identifiers") == {(DOMAIN, "127.0.0.1-dev-1")}
 
 
 def test_xentity_uses_config_entry_unique_id_for_gateway_identity():
@@ -129,7 +134,9 @@ def test_xentity_uses_config_entry_unique_id_for_gateway_identity():
     entity = XSensorEntity(gateway_device, Converter("diagnostics", "sensor"))
 
     assert entity._attr_unique_id == "127.0.0.1-127.0.0.1-diagnostics"
-    assert entity._attr_device_info["identifiers"] == {(DOMAIN, "127.0.0.1-127.0.0.1")}
+    assert info_field(entity._attr_device_info, "identifiers") == {
+        (DOMAIN, "127.0.0.1-127.0.0.1")
+    }
 
 
 @pytest.mark.parametrize(
@@ -152,10 +159,10 @@ def test_xentity_device_info_registry_fields_are_strings(
 
     info = XSensorEntity(device, Converter("temperature", "sensor"))._attr_device_info
 
-    assert isinstance(info["model"], str)
-    assert info["model"] == model
-    assert info["sw_version"] == sw_version
-    assert "hw_version" not in info
+    assert isinstance(info_field(info, "model"), str)
+    assert info_field(info, "model") == model
+    assert info_field(info, "sw_version") == sw_version
+    assert not isinstance(info_field(info, "hw_version"), (int, str))
 
 
 def test_xsensor_async_set_state_sets_native_and_attr():

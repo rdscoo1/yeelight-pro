@@ -18,6 +18,7 @@ from .converters.base import (
     PropMapConv,
     SceneConv,
 )
+from .metrics import metrics_of
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -232,6 +233,10 @@ class XDevice:
             self.setup_converters()
             await self.setup_entities()
         self.update(self.decode(data))
+        if data.get('params'):
+            metrics_of(self.gateway).observe(
+                self.id, data['params'], 'read' if source == 'gateway read-back' else 'report',
+            )
         
         # Check if this update matches expected state from passive verification
         if self._expected_state:
@@ -252,6 +257,7 @@ class XDevice:
                     )
                 else:
                     _LOGGER.debug('[%s] State verified via %s', self.id, source)
+                metrics_of(self.gateway).settle(self.id, verified=True)
                 await self.async_cancel_verify_task()
 
     async def event_fired(self, data: dict):
@@ -530,6 +536,7 @@ class XDevice:
                     'nothing to verify against, skipping correction',
                     self.id, expected, STATE_VERIFY_TIMEOUT,
                 )
+                metrics_of(self.gateway).settle(self.id)
                 self._expected_state = None
                 self._verify_task = None
                 return
@@ -549,6 +556,7 @@ class XDevice:
                     '[%s] State unconfirmed after %.1fs: device reported none of %s, skipping retry',
                     self.id, STATE_VERIFY_TIMEOUT, sorted(expected),
                 )
+                metrics_of(self.gateway).settle(self.id, verified=True)
                 self._expected_state = None
                 self._verify_task = None
                 return
@@ -560,6 +568,7 @@ class XDevice:
             mismatched = {k: v for k, v in reported.items() if v != expected[k]}
             if not mismatched:
                 _LOGGER.debug('[%s] State verified after timeout: %s', self.id, reported)
+                metrics_of(self.gateway).settle(self.id, verified=True)
                 self._expected_state = None
                 self._verify_task = None
                 return
@@ -590,6 +599,7 @@ class XDevice:
                         '[%s] State caught up before correction, skipping resend: %s',
                         self.id, expected,
                     )
+                    metrics_of(self.gateway).settle(self.id, verified=True)
                     self._expected_state = None
                     self._verify_task = None
                     return
@@ -608,6 +618,8 @@ class XDevice:
                     result = await self.gateway.send(
                         retry_cmd,
                         nodes=[{**retry_node, 'set': {k: expected[k] for k in still_wrong}}],
+                        command=metrics_of(self.gateway).correcting(self.id, still_wrong),
+                        correction=True,
                     )
                     if result:
                         self.gateway.stats.state_corrections += 1
@@ -654,6 +666,7 @@ class XDevice:
                         '[%s] State unconfirmed after %.1fs: final read-back missing %s',
                         self.id, time.monotonic() - started_at, sorted(expected),
                     )
+                metrics_of(self.gateway).settle(self.id, actual=reported)
                 self._expected_state = None
                 self._verify_task = None
 
@@ -688,6 +701,8 @@ class XDevice:
             **kwargs,
         }
         
+        control = metrics_of(self.gateway)
+        command = None
         expected = None
         if expected_params:
             # Supersede any pending verification BEFORE this command goes out.
@@ -713,26 +728,38 @@ class XDevice:
                 expected = {**unconfirmed, **expected_params}
                 # Registered before sending: an echo that beats the ack can confirm it.
                 self._expected_state = {'params': expected, 'timestamp': time.time()}
+                command = control.begin(self.id, expected_params)
+            else:
+                control.settle(self.id)  # the expectations dropped above
         # This command owns verification until a newer one (or a confirming echo)
         # bumps the epoch.
         epoch = self._verify_epoch
 
         sent_at = time.monotonic()
         try:
-            result = await self.gateway.send(cmd, nodes=[node])
+            tracking = {'command': command} if command else {}
+            result = await self.gateway.send(cmd, nodes=[node], **tracking)
         except BaseException:
+            if command:
+                control.finish(command, 'cancelled')
             # Cancelled or failed send: release the expectation registered above so
             # the next command does not merge (and later "correct") these keys.
             if self._verify_epoch == epoch and expected:
                 self._expected_state = None
+                control.settle(self.id)
             raise
 
+        if command and not result:
+            control.unanswered(command)
         if self._verify_epoch != epoch or not expected:
+            if not self._expected_state:
+                control.settle(self.id)  # nobody is going to verify it any more
             # Superseded or already confirmed while in flight: scheduling now would
             # let an older command's check resend it over the newer intent.
             return result
         if not result:
             self._expected_state = None
+            control.settle(self.id)
             return result
 
         retry_node = {**node, 'set': expected}

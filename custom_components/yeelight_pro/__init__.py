@@ -1,5 +1,6 @@
 """The component."""
 import asyncio
+import inspect
 import json
 import logging
 
@@ -31,8 +32,9 @@ from .core.const import (
     SUPPORTED_DOMAINS,
 )
 from .core.converters.base import Converter
-from .core.device import GatewayDevice, WifiPanelDevice, XDevice
+from .core.device import GatewayDevice, XDevice
 from .core.gateway import ProGateway
+from .core.metrics import metrics_of
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -349,10 +351,12 @@ class ComponentServices:
             for device_entry in dr.async_entries_for_config_entry(
                 device_registry, gtw.entry_id
             ):
-                for identifier in device_entry.identifiers:
-                    if identifier[0] != DOMAIN:
+                # One device can carry identifiers of several formats. It is stale
+                # only if none of them is known any more, and is removed once.
+                device_ids = []
+                for domain, device_uid, *_ in device_entry.identifiers:
+                    if domain != DOMAIN:
                         continue
-                    device_uid = identifier[1]
                     device_id_part = device_uid
                     for prefix in prefixes:
                         if device_uid.startswith(f"{prefix}-"):
@@ -360,21 +364,24 @@ class ComponentServices:
                             break
 
                     try:
-                        device_id = int(device_id_part)
+                        device_ids.append(int(device_id_part))
                     except ValueError:
-                        device_id = device_id_part
+                        device_ids.append(device_id_part)
 
-                    if str(device_id) in gateway_identity_keys:
-                        continue
+                if not device_ids or any(
+                    device_id in current_device_ids or str(device_id) in gateway_identity_keys
+                    for device_id in device_ids
+                ):
+                    continue
 
-                    if device_id not in current_device_ids:
-                        removed_devices.append({
-                            'name': device_entry.name,
-                            'id': device_id,
-                            'device_id': device_entry.id,
-                        })
-                        if not dry_run:
-                            device_registry.async_remove_device(device_entry.id)
+                removed_devices.append({
+                    'name': device_entry.name,
+                    # Prefer the bare node id over an identifier with an unknown prefix.
+                    'id': next((i for i in device_ids if isinstance(i, int)), device_ids[0]),
+                    'device_id': device_entry.id,
+                })
+                if not dry_run:
+                    device_registry.async_remove_device(device_entry.id)
 
         result_msg = f"{'Would remove' if dry_run else 'Removed'} {len(removed_devices)} stale device(s)"
         if removed_devices:
@@ -445,6 +452,71 @@ def _optional_str(value) -> str | None:
     return str(value)
 
 
+def _device_fields(device, gateway_key: str) -> dict:
+    """Return the DeviceInfo fields of a device, without its link to the gateway."""
+    return {
+        'identifiers': {_device_identifier(device, gateway_key)},
+        'name': device.name,
+        'model': str(device.pid or device.type or ''),
+        'sw_version': _optional_str(device.firmware_version),
+        'manufacturer': DEFAULT_NAME,
+    }
+
+
+# Home Assistant is replacing via_device (removed in 2027.8) with via_device_id.
+# The oldest supported versions only know the former.
+_HAS_VIA_DEVICE_ID = (
+    'via_device_id' in inspect.signature(dr.DeviceRegistry.async_get_or_create).parameters
+)
+_HAS_LOOKUP_BY_ENTRY = hasattr(dr.DeviceRegistry, 'async_get_device_by_identifier')
+
+
+@callback
+def _find_device(hass: HomeAssistant, entry_id: str, identifier: tuple[str, str]):
+    """Return the config entry's device with this identifier, if registered."""
+    registry = dr.async_get(hass)
+    if _HAS_LOOKUP_BY_ENTRY:
+        return registry.async_get_device_by_identifier(identifier, entry_id)
+    device = registry.async_get_device(identifiers={identifier})
+    return device if device and entry_id in device.config_entries else None
+
+
+@callback
+def _register_gateway_device(gateway) -> None:
+    """Put the gateway into the registry if it is missing, so children can link to it."""
+    parent = gateway.device
+    entry = gateway.config_entry
+    if parent is None or entry is None:
+        return
+    hass = gateway.hass
+    if hass.config_entries.async_get_entry(entry.entry_id) is None:
+        return
+    key = _gateway_registry_key(gateway)
+    if _find_device(hass, entry.entry_id, _device_identifier(parent, key)) is None:
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **_device_fields(parent, key)
+        )
+
+
+@callback
+def _gateway_link(device) -> dict:
+    """Return the DeviceInfo field linking a device to its gateway.
+
+    Empty when there is nothing to link to: leaving the field out keeps the link
+    already stored in the registry, while None would clear it.
+    """
+    gateway = device.gateway
+    parent = gateway.device
+    if parent is None or parent is device:
+        return {}
+    key = _gateway_registry_key(gateway)
+    identifier = _device_identifier(parent, key)
+    entry = _find_device(gateway.hass, gateway.config_entry.entry_id, identifier)
+    if entry is None or _device_identifier(device, key) in entry.identifiers:
+        return {}
+    return {'via_device_id': entry.id} if _HAS_VIA_DEVICE_ID else {'via_device': identifier}
+
+
 class XEntity(Entity):
     added = False
     _attr_should_poll = False
@@ -487,25 +559,12 @@ class XEntity(Entity):
         self._attr_entity_category = self._option.get('category')
         self._attr_translation_key = self._option.get('translation_key', conv.attr)
 
-        via_device = None
-        if not isinstance(device, (GatewayDevice, WifiPanelDevice)):
-            parent_device = getattr(gateway, "device", None)
-            if parent_device is not None:
-                via_device = _device_identifier(parent_device, gw_id)
-            else:
-                via_device = (DOMAIN, gw_id)
-
-        self._attr_device_info = DeviceInfo(
-            identifiers={_device_identifier(device, gw_id)},
-            name=device.name,
-            model=str(device.pid or device.type or ''),
-            via_device=via_device,
-            sw_version=_optional_str(device.firmware_version),
-            manufacturer=DEFAULT_NAME,
-        )
+        self._attr_device_info = DeviceInfo(**_device_fields(device, gw_id))
         self._attr_extra_state_attributes = {}
         self._vars = {}
         self._queued_for_add = False
+        # attr -> number of the latest command or report about it (see _accept_ack).
+        self._revisions: dict[str, int] = {}
         self.subscribed_attrs = device.subscribe_attrs(conv)
         device.entities[conv.attr] = self
 
@@ -516,7 +575,23 @@ class XEntity(Entity):
         if self.added or self._queued_for_add:
             return
         self._queued_for_add = True
+        gateway = self.device.gateway
+        if isinstance(gateway, ProGateway) and self.device is not gateway.device:
+            _register_gateway_device(gateway)
         add_entities([self])
+
+    @property
+    def device_info(self) -> DeviceInfo | None:
+        """Describe the device; resolved when Home Assistant asks, so ids are current."""
+        gateway = self.device.gateway
+        if gateway is None:
+            return self._attr_device_info
+        if getattr(gateway, 'config_entry', None) is None:
+            return None  # YAML setup: devices need a config entry
+        return DeviceInfo(
+            **_device_fields(self.device, _gateway_registry_key(gateway)),
+            **_gateway_link(self.device),
+        )
 
     async def async_added_to_hass(self):
         if hasattr(self, 'async_get_last_state'):
@@ -547,6 +622,9 @@ class XEntity(Entity):
     @callback
     def async_set_state(self, data: dict):
         """Handle state update from gateway."""
+        for attr in self.subscribed_attrs:
+            if attr in data:
+                self._new_revision(attr)
         if self._name in data:
             self._attr_state = data[self._name]
         if 'available' in data:
@@ -554,6 +632,20 @@ class XEntity(Entity):
         for k in self.subscribed_attrs:
             if k in data:
                 self._attr_extra_state_attributes[k] = data[k]
+
+    @callback
+    def _new_revision(self, attr: str) -> int:
+        """Note a new command or report about `attr`."""
+        self._revisions[attr] = revision = self._revisions.get(attr, 0) + 1
+        return revision
+
+    @callback
+    def _accept_ack(self, revision: int, field: str, value) -> None:
+        """Publish an acknowledged value unless a newer command or report came first."""
+        if self._revisions.get(self._name) == revision:
+            setattr(self, field, value)
+        elif getattr(self, field) != value:
+            metrics_of(self.device.gateway).stale_acks_ignored += 1
 
     async def device_send_props(self, value: dict):
         payload = self.device.encode(value)

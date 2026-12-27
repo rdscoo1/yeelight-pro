@@ -6,6 +6,7 @@ import json
 import logging
 import random
 import time
+from collections import deque
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from .const import DEFAULT_PORT, DEFAULT_TRANSITION_TIME, DOMAIN, PID_WIFI_PANEL
 from .converters.base import Converter
 from .device import GatewayDevice, WifiPanelDevice, XDevice
+from .metrics import Command, ControlMetrics, request_kind
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -59,6 +61,8 @@ class GatewayStatistics:
     last_message_time: float = 0
     last_error: str | None = None
     last_error_time: float = 0
+    # Exported by diagnostics only: too detailed for sensor attributes.
+    control: ControlMetrics = field(default_factory=ControlMetrics)
     
     @property
     def uptime(self) -> float:
@@ -145,6 +149,10 @@ class ProGateway:
         self._wakeup = asyncio.Event()
         # node id -> token of the newest command that set state on it (see _send_with_retry).
         self._latest_set: dict[str | int, object] = {}
+        # Recent read requests: their replies are read-backs even in *_post.prop shape.
+        self._read_ids: deque[int | str] = deque(maxlen=64)
+        # Requests nobody waits for any more; a reply to one is late.
+        self._timed_out_ids: deque[int | str] = deque(maxlen=64)
 
         # Statistics for diagnostics
         self.stats = GatewayStatistics()
@@ -268,6 +276,7 @@ class ProGateway:
         
         # Cancel all pending futures to avoid leaks
         self._cancel_pending_messages()
+        self.stats.control.cancel_open()
         
         # Cancel main task
         if self.main_task and not self.main_task.done():
@@ -475,8 +484,26 @@ class ProGateway:
         except Exception as exc:  # noqa: BLE001
             self.log.warning('[%s] State reconciliation failed: %s', self.host, exc)
     
-    async def _send_with_retry(self, method: str, retries: int = DEFAULT_RETRIES, **kwargs: Any) -> dict | None:
+    async def _send_with_retry(
+        self,
+        method: str,
+        retries: int = DEFAULT_RETRIES,
+        *,
+        command: Command | None = None,
+        correction: bool = False,
+        **kwargs: Any,
+    ) -> dict | None:
         """Send command with retry logic."""
+        control = self.stats.control
+        written = False
+
+        def on_write(at: float) -> None:
+            nonlocal written
+            control.wrote(command, at, retry=written, correction=correction)
+            written = True
+
+        if command or correction:
+            kwargs['on_write'] = on_write
         last_error = None
         # Fire-and-forget: a None return from _send_internal is normal - don't
         # treat it as failure and don't retry.
@@ -513,6 +540,8 @@ class ProGateway:
                 result = await self._send_internal(method, **kwargs)
                 if result is not None:
                     self.stats.commands_success += 1
+                    if command:
+                        control.replied(command, result)
                     return result
                 if not wait_result:
                     self.stats.commands_success += 1
@@ -635,6 +664,11 @@ class ProGateway:
         self.stats.messages_received += 1
         self.stats.last_message_time = time.time()
         
+        is_read_reply = cid in self._read_ids
+        if cid in self._timed_out_ids:
+            self._timed_out_ids.remove(cid)
+            self.stats.control.late_replies_ignored += 1
+
         if cid is not None and self._resolve_waiter(cid, dat):
             pass
         elif cmd:
@@ -679,7 +713,7 @@ class ProGateway:
             if nid is None:
                 continue
             try:
-                await self._handle_node(cmd, is_topology, nid, node)
+                await self._handle_node(cmd, is_topology, nid, node, is_read_reply)
             except Exception:
                 # One malformed node must not take the link (and every other
                 # device) down: the gateway would resend it after reconnecting.
@@ -688,7 +722,9 @@ class ProGateway:
         if is_topology:
             await self._finalize_groups()
 
-    async def _handle_node(self, cmd: str | None, is_topology: bool, nid: Any, node: dict) -> None:
+    async def _handle_node(
+        self, cmd: str | None, is_topology: bool, nid: Any, node: dict, is_read_reply: bool = False
+    ) -> None:
         """Apply one node of an incoming message to its device."""
         dvc = await XDevice.from_node(self, node) if is_topology else None
         if not dvc:
@@ -698,12 +734,27 @@ class ProGateway:
             return
 
         if cmd in ("gateway_post.prop", "device_post.prop"):
-            await dvc.prop_changed(node)
+            if is_read_reply:
+                await dvc.prop_changed(node, source='gateway read-back')
+            else:
+                await dvc.prop_changed(node)
         elif cmd in ("gateway_post.event", "device_post.event"):
             await dvc.event_fired(node)
 
-    async def send(self, method: str, wait_result: bool = True, **kwargs: Any) -> dict | None:
-        """Send a command to the gateway with retry."""
+    async def send(
+        self,
+        method: str,
+        wait_result: bool = True,
+        *,
+        command: Command | None = None,
+        correction: bool = False,
+        **kwargs: Any,
+    ) -> dict | None:
+        """Send a command to the gateway with retry.
+
+        `command` and `correction` only feed the metrics. A state-changing request
+        without either (a scene, a raw service call) is counted here as its own command.
+        """
         # For topology and internal queries, send directly without retry
         if method in (
             "gateway_get.topology",
@@ -713,10 +764,36 @@ class ProGateway:
         ):
             return await self._send_internal(method, wait_result=wait_result, **kwargs)
 
-        return await self._send_with_retry(method, self._default_retries, wait_result=wait_result, **kwargs)
+        control = self.stats.control
+        own = None
+        if command is None and not correction and request_kind(method) == 'control':
+            own = command = control.begin_raw(kwargs)
+        try:
+            result = await self._send_with_retry(
+                method, self._default_retries, command=command, correction=correction,
+                wait_result=wait_result, **kwargs,
+            )
+        except BaseException:
+            if own:
+                control.finish(own, 'cancelled')
+            raise
+        if own:
+            if result is not None or (not wait_result and own.first_write_at is not None):
+                control.finish(own, 'rejected' if own.error else 'accepted')
+            else:
+                control.unanswered(own)
+        return result
 
-    async def _send_internal(self, method: str, wait_result: bool = True, **kwargs: Any) -> dict | None:
+    async def _send_internal(
+        self,
+        method: str,
+        wait_result: bool = True,
+        *,
+        on_write: Callable[[float], None] | None = None,
+        **kwargs: Any,
+    ) -> dict | None:
         """Internal send implementation without queue or retry."""
+        kind = request_kind(method, kwargs.get('params'))
         fut: asyncio.Future | None = None
         own_waiter = False
         should_send = True
@@ -776,10 +853,16 @@ class ProGateway:
 
                 try:
                     self.writer.write(raw + MSG_SPLIT)
+                    self.stats.control.writes[kind] += 1
+                    if kind == 'read':
+                        self._read_ids.append(cid)
+                    if on_write:
+                        on_write(sent_at)
                     await self.writer.drain()
                     self.stats.messages_sent += 1
                 except Exception as exc:  # noqa: BLE001
                     self.log.error('[%s] Send error for %s: %s', self.host, method, exc)
+                    self.stats.control.write_errors += 1
                     if own_waiter:
                         self._msgs.pop(cid, None)
                     if fut and not fut.done():
@@ -807,6 +890,9 @@ class ProGateway:
             result = await asyncio.wait_for(fut, self.timeout)
         except TimeoutError:
             self.log.debug('[%s] Timeout waiting for %s', self.host, method)
+            self.stats.control.timeouts[kind] += 1
+            if isinstance(cid, int):
+                self._timed_out_ids.append(cid)
             if own_waiter and not fut.done():
                 fut.cancel()
             if should_send and self._last_rx_mono < sent_at and sent_at > self._last_silent_at:
@@ -881,6 +967,11 @@ class ProGateway:
     def reconnect_delay(self) -> float:
         """Return current reconnect backoff delay."""
         return self._reconnect_delay
+
+    @property
+    def default_retries(self) -> int:
+        """Return how many times a command is sent before giving up on an ACK."""
+        return self._default_retries
 
     @property
     def json_error_count(self) -> int:
